@@ -19,16 +19,39 @@ const COUNTED := {
 	"hero": ["b3_hero_kos", 5],
 	"historybuff": ["b3_history", 3],
 	"puzzles": ["", 0],
+	"fort_hero": ["", 10],
+	"chal_all": ["", 0],
+	"chal_stars": ["", 0],
 }
 
 
 static func title() -> String:
-	return "📒 Sticker Book  (%d / %d)" % [got_count(), Catalog.STICKERS.size()]
+	return "📒 Sticker Book  (%d / %d)" % [got_count(), all().size()]
+
+
+## Every sticker: Catalog's, then the 📋 Play Checklist ones (one per world),
+## then the ones of the 2D modes (extra).
+static func all() -> Array:
+	return Catalog.STICKERS + Checklist.stickers() + extra()
+
+
+## The 2D modes' own stickers: 🌊 Trap Defense's 🏰 Fort Hero, and the 🧩
+## Contraption Challenges' 🧩 Puzzle Builder and 🌟 Star Tinkerer.
+static func extra() -> Array:
+	return Defense.STICKERS + Challenges.STICKERS
+
+
+## Sticker `id`'s picture, name and goal ({} if there's no such sticker).
+static func find(id: String) -> Dictionary:
+	for s: Dictionary in all():
+		if s.id == id:
+			return s
+	return {}
 
 
 static func got_count() -> int:
 	var n := 0
-	for s in Catalog.STICKERS:
+	for s in all():
 		if Settings.stickers.has(s.id):
 			n += 1
 	return n
@@ -42,18 +65,30 @@ static func goal(id: String) -> int:
 			return Catalog.WIGGLY_ORDER.size()
 		"puzzles":
 			return B3Puzzles.STAGES.size()
+		"chal_all":
+			return Challenges.LIST.size()
+		"chal_stars":
+			return Challenges.LIST.size() * 3
 	return int(COUNTED[id][1]) if COUNTED.has(id) else 0
 
 
 ## How far along a sticker you don't have yet is: [done, goal], or [] if it
 ## isn't counted (or you've got it).
 static func progress(id: String) -> Array:
+	if id.begins_with("chk_") and not Settings.stickers.has(id):
+		return [Checklist.done_count(id.substr(4)), 3]     # 📋 a world's checklist
 	if not COUNTED.has(id) or Settings.stickers.has(id):
 		return []
 	var g := goal(id)
 	var have := 0
 	if id == "puzzles":
 		have = Settings.b3_puzzles.size()
+	elif id == "fort_hero":
+		have = Defense.best_any()     # 🌊 the most waves held anywhere
+	elif id == "chal_all":
+		have = Challenges.solved_count()     # 🧩 challenges solved
+	elif id == "chal_stars":
+		have = Challenges.star_total()       # 🧩 ⭐ on them
 	else:
 		var v: Variant = Settings.counters.get(String(COUNTED[id][0]), 0)
 		have = (v as Dictionary).size() if v is Dictionary else int(v)
@@ -72,7 +107,7 @@ static func build(v: VBoxContainer, view_h: float) -> void:
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 10)
 	sc.add_child(g)
-	for s in Catalog.STICKERS:
+	for s in all():
 		g.add_child(cell(s))
 
 

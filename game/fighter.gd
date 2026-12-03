@@ -1,16 +1,17 @@
 class_name Fighter
 extends Node2D
-## A person, animal or dinosaur that fights. Standing: one upright physics body
-## with drawn, animated limbs (robust walking and AI). Knocked over, grabbed or
-## KO'd: a ragdoll of real jointed parts that flies and tumbles. Gets back up
-## if it's only knocked down.
+## A person, animal or dinosaur that fights. Standing (tier 0): one upright
+## physics body with drawn, animated limbs (robust walking and AI). Grabbed,
+## nailed, tied up or getting up (tier 1): a ragdoll of real jointed parts
+## with muscles (FighterRig). Knocked over or KO'd (tier 2): the same ragdoll,
+## floppy, that flies and tumbles. Gets back up if it's only knocked down.
 ## All the state lives here. Some of the work is in helpers next door that
 ## take the fighter: FighterRagdoll (building the ragdoll, and lying still once
-## knocked out), FighterStatus (what toys and powers do to us) and FighterAI
-## (thinking and fighting). What runs for every fighter every physics step
-## stays here (_step, _act, _effects_step, _solve_limits, _rest_check, and
-## wind, magnets, beams and fire), as GDScript reads an object's own
-## variables much faster than another's.
+## knocked out), FighterRig (its muscles), FighterStatus (what toys and powers
+## do to us) and FighterAI (thinking and fighting). What runs for every
+## fighter every physics step stays here (_step, _act, _effects_step,
+## _solve_limits, _rest_check, and wind, magnets, beams and fire), as
+## GDScript reads an object's own variables much faster than another's.
 
 const LAYER := 16
 const MAX_BEND_SPEED := 14.0  # rad/s: the fastest a ragdoll joint is pushed back inside its limits
@@ -41,6 +42,7 @@ const SNATCH_MAX := 3.6        # a pterodactyl snatches up people and small anim
 const DEFLECT := 0.6           # how often a laser sword bats a bullet away (see deflects)
 const RETALIATE := ["brachio"]  # gentle giants (peaceful) that stomp back when hurt on purpose...
 const ANGRY_FOR := 7.0          # ...for this long
+const GETUP_AFTER := 1.5        # s: knocked over, it starts getting up after this (and once it has slowed down)
 
 var uid := 0
 var world: Node = null
@@ -133,6 +135,85 @@ var _bounce_t := -1.0          # when a Bloop last bounced us (see bounce)
 var carry_t := 0.0
 var snatch_cd := 0.0
 var _pic_key: Array = []       # what we looked like when last drawn, lying still or frozen (see _same_picture)
+# An awake ragdoll (tier 1: see FighterRig)
+var rig := false               # our ragdoll has muscles
+var muscle := 0.0              # how strong they are right now (0..1)
+var rig_mode := ""             # getup | dangle | brace | tied | hold | stumble (FighterRig)
+var rig_t := 0.0               # how long we've been doing that
+var flopped := false           # 🤸 Flop: lying floppy until 🧍 Stand
+var nails: Array = []          # 📌 limbs nailed to the world or a toy: {part, pin, post, on, at} (FighterRig.toggle_nail)
+var held_part := ""            # the limb someone's holding us by
+var _tgt := PackedFloat32Array()   # each joint's target bend (FighterRig.targets: the muscles in _solve_limits)
+var _tgt_at := -100            # physics frame they were worked out
+var _hold := PackedFloat32Array()  # a pose struck while paused (FighterRig.pose_drag)
+var _lean := 0.0               # bracing: how far we lean back
+var _pull := Vector2.ZERO      # bracing: where we're pulled, from the shoulder
+var _brace_t := 0.0            # bracing: how long we've held on
+var _feet_hit := 0             # feet on the ground this step (FighterRig._support)
+var _ground_v := Vector2.ZERO  # how fast what we stand on moves
+var _tug := 0.0                # how hard what's tied to us pulled us up last step (Link, FighterRig.lifted)
+var _lifted_t := 0.0           # pulled up off our feet just now
+var _tied := false             # tied to ourselves (FighterRig.tied)...
+var _tied_at := -10.0          # ...as of then
+var _limbs := {}               # where each part is drawn standing, this step (see limb_xform)
+var _limbs_at := -1
+# A beast's jaws, trunk and tail (BeastAI), and riding in one's saddle
+var beast_job := {}            # what it's busy with: fetching, chomping, a trunk throw, spraying, a tail whip
+var beast_t := 0.0             # time until it looks round for something to do
+var seat := 0                  # the beast whose saddle we're sitting in (BeastAI.ride)
+var ride_seat := 0             # 🪑 the Ride Seat (or kart, boat...) we're buckled into (Seats)
+# Cartoon limb tricks (FighterTricks): all of it off (`tricks` false) for
+# nearly everyone, nearly always, so it costs one check a step.
+var tricks := false            # anything below going on
+var popped := {}               # 🧩 limbs popped off: "arm_f"/"leg_b"... -> the Toy it is now
+var stretch := {}              # part -> px it's stretched like rubber by a pull
+var _pull_t := 0.0             # how long a limb's been pulled hard enough to pop
+var _pull_frame := -10         # physics frame a grab last pulled a limb
+var _creak_t := -10.0          # when a stretched limb last creaked
+var plasters := {}             # part -> 1 band-aid, 2 a Medic's heart plaster
+var heart_t := 0.0             # the heart plasters glow this long
+var _plaster_t := 0.0          # the band-aids stay on this long
+var dizzy_t := 0.0             # bonked on the head: seeing stars
+var limp_t := 0.0              # hit on a leg: hopping on one foot...
+var _limp_side := "f"          # ...holding up this one
+var sore_t := 0.0              # hit on the weapon arm: shaking the sore hand
+var _hop_t := 0.0
+var helmet_v := 0.0            # the armor our helmet gives (it comes off with it)
+var shield_v := 0.0            # and our shield
+var shield_paint := Color(0, 0, 0, 0)
+var gear := {}                 # 🎒 what we wear: "back" -> jetpack | parachute, "feet" -> bouncy_boots
+var jet_t := 0.0               # 🚀 thrusting this much longer
+var jetting := false
+var _puff_t := -10.0
+var chute := false             # 🪂 open
+var _chute_t := 0.0
+var _catch := {}               # 🤲 hanging on a rope or a ledge (FighterTricks.maybe_catch)
+var _catch_at := -10.0         # when we last let go
+var _grip: PinJoint2D = null   # an awake ragdoll's weapon, jointed to its hand (FighterRig.grip)
+var _grip_t := 0.0
+var _trick_key := 0            # bumped when how it looks changes (see _same_picture)
+# 😊 Cartoon charm (FighterCharm, drawn by CharmArt): only drawn, worked out
+# once a drawn frame (never in a physics step), nothing a fight depends on.
+var style_hat := ""            # 🎩 top | crown | cap | bow | party: just a look (saved, and a friend sees it)
+var style_wrap := ""           # 🧣 scarf | 🦸 cape: flows behind (_rope)
+var _cheer := false            # 🎉 our team just won: arms up waving, hopping (drawn so: FighterArt)
+var _hop := 0.0                # px: cheering, hopped up this high
+var _sq := 0.0                 # squashed (+) or stretched (-) right now...
+var _sq_v := 0.0               # ...and how fast it's springing back
+var _fall := 0.0               # px/s: falling this fast (how hard we'll land)
+var _air := false              # off the ground last frame
+var _shake := 0.0              # px: 🥶 shivering this far to the side
+var _charm_on := false         # squashed, hopping or shivering: drawn so (FighterCharm.body_xf)
+var _look := Vector2.ZERO      # 👀 where our eyes look
+var _was_c := Vector2.INF      # where we were last frame...
+var _vel := Vector2.ZERO       # ...and how fast we're going
+var _ghosts := PackedVector2Array()   # 💨 the speed trail: a few copies of us, two ends a part...
+var _ghost_w := PackedFloat32Array()  # ...and how thick each part is
+var _ghost_n := 0
+var _ghost_i := 0
+var _ghost_t := 0.0
+var _rope := PackedVector2Array()     # 🧣 the scarf's or cape's points...
+var _rope_was := PackedVector2Array() # ...and where they were last frame
 
 
 func setup(w: Node, fighter_type: String, pos: Vector2, team_id := "", personality := "", s := 1.0) -> void:
@@ -148,6 +229,8 @@ func setup(w: Node, fighter_type: String, pos: Vector2, team_id := "", personali
 	armor = float(def.get("armor", 0.0))
 	helmet = String(def.get("helmet", ""))
 	shield = bool(def.get("shield", false))
+	helmet_v = float(FighterTricks.HATS.get(helmet, 0.0))
+	shield_v = 0.1 if shield else 0.0
 	home = pos
 	position = Vector2.ZERO
 	facing = 1.0 if randf() < 0.5 else -1.0
@@ -196,6 +279,8 @@ func half_size() -> Vector2:
 
 func hit_test(p: Vector2, pad := 0.0) -> bool:
 	if puppet or state == "stand":
+		if beast:
+			return BeastParts.hit_test(self, p, pad)   # (its head, neck, tail and legs too)
 		var l := p - center()
 		var hs := half_size()
 		return absf(l.x) <= hs.x + pad + 4.0 and absf(l.y) <= hs.y + pad
@@ -231,6 +316,42 @@ func all_bodies() -> Array:
 	return parts.values().filter(func(b): return is_instance_valid(b))
 
 
+## Which part of us (head, torso, uarm_f, larm_f, thigh_b, shin_f...) is at
+## or nearest `p`, standing or not (see FighterArt.hit_limb).
+func limb_at(p: Vector2) -> String:
+	return FighterArt.hit_limb(self, p)
+
+
+## Where part `name` is: a ragdoll's part itself, or standing, where that
+## part is drawn (the same space either way: see FighterRagdoll.person_segs).
+## (A limb-specific hit, a helmet popping off the head... can go by this too.)
+func limb_xform(name: String) -> Transform2D:
+	var standing := String(net.get("st", "stand")) == "stand" if puppet else state == "stand"
+	if not standing:
+		if puppet:
+			var e: Array = net.get("parts", {}).get(name, net.get("parts", {}).get("torso", [center(), 0.0, 0.0]))
+			return Transform2D(float(e[1]), e[0])
+		var p = parts.get(name, parts.get("torso"))
+		return p.global_transform if p != null and is_instance_valid(p) else Transform2D(0.0, center())
+	var at := Engine.get_physics_frames() * 1000003 + Engine.get_process_frames()
+	if at != _limbs_at:
+		_limbs_at = at
+		_limbs = FighterRagdoll.beast_segs(self, center()) if beast else FighterRagdoll.person_segs(self, center(), pose())
+	var e: Array = _limbs.get(name, _limbs.get("torso", [center(), 0.0, 0.0]))
+	return Transform2D(float(e[1]), e[0])
+
+
+## Spot `local` of part `name` (in that part's own space), in the world.
+func limb_point(name: String, local: Vector2) -> Vector2:
+	return limb_xform(name) * local
+
+
+## Turns into an awake ragdoll (tier 1: see FighterRig), doing `mode`. False
+## if it can't (not standing, or too many already).
+func activate(mode: String) -> bool:
+	return FighterRig.activate(self, mode)
+
+
 # ------------------------------------------------------------ bodies
 func _mat(fric: float, bounce: float) -> PhysicsMaterial:
 	var pm := PhysicsMaterial.new()
@@ -253,6 +374,7 @@ func make_standing(at: Vector2, vel := Vector2.ZERO) -> void:
 		body.add_child(cs)
 		var b: Vector2 = def.body
 		body.mass = maxf(1.0, b.x * b.y / 900.0) * size * size
+		BeastParts.standing_shapes(self, body)   # (a Brachiosaurus's neck, to slide down)
 	else:
 		var cap := CapsuleShape2D.new()
 		cap.radius = 12.0 * size
@@ -278,9 +400,13 @@ func make_standing(at: Vector2, vel := Vector2.ZERO) -> void:
 		# from lying flat put the feet 50 px deep, and on a seam between two
 		# pieces of the ground the body got pushed sideways (into the next
 		# piece) instead of up, sank right through and fell out of the world.
+		# (against gravity: under Upside Down gravity, down the screen, away
+		# from the ceiling, and it's the head end that's clear of it)
 		var r := minf(hs.x, hs.y) * 0.9
 		var feet := Vector2(0.0, hs.y - minf(hs.x, hs.y))
-		body.global_position = world.lift_out_of_ground(world.lift_out_of_ground(at, r) + feet, r) - feet
+		if world.gravity_dir().y < -0.5:
+			feet = -feet
+		body.global_position = FighterRagdoll.clear_spot(self, FighterRagdoll.clear_spot(self, at, r) + feet, r) - feet
 	body.linear_velocity = vel
 	if def.get("flies", false):
 		body.gravity_scale = 0.0
@@ -296,6 +422,14 @@ func unbury() -> void:
 
 func free_bodies() -> void:
 	_resting = false
+	FighterRig.unnail(self)
+	if tricks:
+		FighterTricks.let_go(self, false)
+		FighterTricks.drop_limbs(self)
+	if _grip:
+		FighterRig.ungrip(self, false)
+	rig = false
+	muscle = 0.0
 	if is_instance_valid(body):
 		body.queue_free()
 	body = null
@@ -312,34 +446,45 @@ func free_bodies() -> void:
 
 ## Joint positions of the standing pose (local, facing right; flip x for facing left).
 func pose() -> Dictionary:
+	var o := pose_from(walk, clampf(absf(move), 0.0, 1.0) if grounded else 0.6, grounded, aim, swing)
+	if tricks and not beast:
+		FighterTricks.adjust_pose(self, o)   # (hopping on one leg, shaking a sore hand)
+	if ride_seat != 0:
+		Seats.sit_pose(self, o)   # 🪑 sitting, hands on the wheel
+	return o
+
+
+## The standing pose with its legs `wk` round their swing (`moving` 0..1: how
+## far they swing), on the `ground` or not, aiming at `aim_a`, `swing_t` into
+## a blow (an awake ragdoll's muscles reach for poses made this way too).
+func pose_from(wk: float, moving: float, ground: bool, aim_a: float, swing_t: float) -> Dictionary:
 	var s := size
 	var o := {}
 	if beast:
 		return o
-	var moving := clampf(absf(move), 0.0, 1.0) if grounded else 0.6
 	var hip := Vector2(0, 6) * s
 	var sh := Vector2(0, -22) * s
 	var legs := {}
 	for side in ["f", "b"]:
-		var ph := walk + (0.0 if side == "f" else PI)
+		var ph := wk + (0.0 if side == "f" else PI)
 		var a := sin(ph) * 0.6 * moving + (0.08 if side == "f" else -0.08)
-		var k := maxf(0.0, -cos(ph)) * 0.9 * moving + (0.0 if grounded else 0.5)
+		var k := maxf(0.0, -cos(ph)) * 0.9 * moving + (0.0 if ground else 0.5)
 		var knee := hip + Vector2(sin(a), cos(a)) * 19.0 * s
 		var foot := knee + Vector2(sin(a - k), cos(a - k)) * 19.0 * s
 		legs[side] = [knee, foot]
 	o.hip = hip
 	o.shoulder = sh
 	o.neck = Vector2(0, -26) * s
-	o.head = Vector2(0, -36 + sin(walk * 2.0) * 0.8 * moving) * s
+	o.head = Vector2(0, -36 + sin(wk * 2.0) * 0.8 * moving) * s
 	o.knee_f = legs.f[0]
 	o.foot_f = legs.f[1]
 	o.knee_b = legs.b[0]
 	o.foot_b = legs.b[1]
 	# arms
 	var wt := _wtype()
-	var la := aim
+	var la := aim_a
 	if facing < 0.0:
-		la = PI - aim   # aim in the unflipped frame
+		la = PI - aim_a   # aim in the unflipped frame
 	la = wrapf(la, -PI, PI)
 	var fdir := Vector2.from_angle(la)
 	if wt in ["gun", "launcher", "bow", "flame"]:
@@ -350,15 +495,15 @@ func pose() -> Dictionary:
 		o.hand_b = sh + fdir * 18.0 * s + Vector2(0, 2) * s
 	else:
 		var arm_a := 0.55   # resting: down-forward
-		if swing > 0.0:
-			var k2 := 1.0 - swing / _swing_time()
+		if swing_t > 0.0:
+			var k2 := 1.0 - swing_t / _swing_time()
 			arm_a = lerpf(-2.4, 1.0, ease(k2, 0.4))
 		elif wt == "throw" and cool > _rate() - 0.3:
 			arm_a = -2.2
 		var d := Vector2(cos(arm_a), sin(arm_a))
 		o.elbow_f = sh + d * 15.0 * s
 		o.hand_f = o.elbow_f + Vector2(cos(arm_a + 0.25), sin(arm_a + 0.25)) * 14.0 * s
-		var swing_b := sin(walk) * 0.5 * moving
+		var swing_b := sin(wk) * 0.5 * moving
 		var db := Vector2(sin(swing_b) * 0.6 + 0.15, cos(swing_b))
 		o.elbow_b = sh + db.normalized() * 15.0 * s
 		o.hand_b = o.elbow_b + Vector2(sin(swing_b - 0.3), cos(swing_b - 0.3)) * 14.0 * s
@@ -376,6 +521,8 @@ func flipped(v: Vector2) -> Vector2:
 func ragdoll(impulse := Vector2.ZERO, soft := false) -> void:
 	if state != "stand" or puppet:
 		return
+	if ride_seat != 0 and Seats.belted(self):
+		return   # 🪑 buckled into a seat: a cartoon seat belt holds us in
 	_soft = soft
 	# knocked over: the ice cracks and the bubble pops
 	if frozen_t > 0.0:
@@ -385,7 +532,12 @@ func ragdoll(impulse := Vector2.ZERO, soft := false) -> void:
 	var c := body.global_position if is_instance_valid(body) else center()
 	var v := body.linear_velocity if is_instance_valid(body) else Vector2.ZERO
 	var held := weapon_toy
-	_drop_weapon(v + impulse * 0.6)
+	# only tripped (a toy, a Wiggly, a kick at the legs): a person hangs on to
+	# its weapon a moment, gripped for real (FighterRig.grip), as it goes over
+	var keep: bool = soft and hp > 0.0 and not beast and held != null and is_instance_valid(held) \
+		and world.fighters().size() <= FighterRig.SCRAMBLE_MAX and FighterRig.room(world)
+	if not keep:
+		_drop_weapon(v + impulse * 0.6)
 	var old: Array = []
 	if is_instance_valid(body):
 		old.append(body)
@@ -402,13 +554,21 @@ func ragdoll(impulse := Vector2.ZERO, soft := false) -> void:
 		for p in parts.values():
 			held.add_collision_exception_with(p)
 	state = "ragdoll" if hp > 0.0 else "dead"
+	if keep and not FighterRig.grip(self):
+		_drop_weapon(v + impulse * 0.6)
 	FighterRagdoll.carry_links(self, old)   # (balloons, ropes and glue stay on)
 	down_t = 0.0
 	swing = 0.0
 	hit_t = 0.0
 
 
-## Keeps ragdoll joints inside their limits (Godot's own 2D joint limits are too soft).
+## Keeps ragdoll joints inside their limits (Godot's own 2D joint limits are
+## too soft), and an awake ragdoll's muscles (tier 1: see FighterRig): each
+## joint springs toward its target bend (_tgt), critically damped and only
+## so strong. (Worked out "stably": from where the spring will have got to
+## by the end of the step, not where it is, so a stiff one never overshoots
+## and blows up. As a change of speed, not a push, so it's the same for big
+## and small, light and heavy.)
 func _solve_limits(dt: float) -> void:
 	if jolted:
 		# One of our pieces was thrown impossibly far and put back (see
@@ -420,7 +580,19 @@ func _solve_limits(dt: float) -> void:
 				p.linear_velocity = Vector2.ZERO
 				p.angular_velocity = 0.0
 	var tear := TEAR * maxf(1.0, size)
-	for l in limits:
+	var mus := muscle if rig and _tgt.size() == limits.size() else 0.0
+	var kp := 0.0
+	var kv := 0.0
+	var den := 1.0
+	var most := 0.0
+	if mus > 0.0:
+		var w := FighterRig.FIRM
+		kp = w * w * dt
+		kv = 2.0 * FighterRig.DAMP * w * dt + w * w * dt * dt
+		den = 1.0 + kv
+		most = FighterRig.STRONG * dt
+	for i in limits.size():
+		var l: Array = limits[i]
 		var a: FighterPart = l[0]
 		var b: FighterPart = l[1]
 		if not is_instance_valid(a) or not is_instance_valid(b):
@@ -429,22 +601,22 @@ func _solve_limits(dt: float) -> void:
 		# ground): put the limb back on before the joint's pull flings it.
 		var gap: Vector2 = a.to_global(l[4]) - b.to_global(l[5])
 		if gap.length_squared() > tear * tear:
-			b.global_position += gap
-			b.linear_velocity = a.linear_velocity
-			b.angular_velocity = a.angular_velocity
+			_joint_torn(l, gap)
 		# Measure the bend from the middle of the allowed range. Measured from
 		# zero, an angle that wraps past ±PI looked like a huge error and the
 		# fix-up spun the limb round and round like a helicopter.
 		var lo: float = l[2]
 		var hi: float = l[3]
 		var half := (hi - lo) * 0.5
-		var rel := wrapf(b.rotation - a.rotation - (lo + hi) * 0.5, -PI, PI)
+		var bend := wrapf(b.rotation - a.rotation, -PI, PI)
+		var rel := wrapf(bend - (lo + hi) * 0.5, -PI, PI)
 		var err := 0.0
 		if rel < -half:
 			err = rel + half
 		elif rel > half:
 			err = rel - half
-		if err == 0.0:
+		var tg := _tgt[i] if mus > 0.0 else FighterRig.NO_MUSCLE
+		if err == 0.0 and tg == FighterRig.NO_MUSCLE:
 			continue
 		var sa := PhysicsServer2D.body_get_direct_state(a.get_rid())
 		var sb := PhysicsServer2D.body_get_direct_state(b.get_rid())
@@ -455,6 +627,16 @@ func _solve_limits(dt: float) -> void:
 		if ia + ib <= 0.0:
 			continue
 		var wrel := sb.angular_velocity - sa.angular_velocity
+		if tg != FighterRig.NO_MUSCLE:
+			# the muscle: w' = (w - dt·W²·e) / (1 + 2ζW·dt + W²·dt²)
+			var e := wrapf(bend - tg, -PI, PI)
+			var dw := clampf(-(kp * e + wrel * kv) / den * mus, -most, most)
+			var mi := dw / (ia + ib)
+			sa.angular_velocity -= mi * ia
+			sb.angular_velocity += mi * ib
+			wrel += dw
+			if err == 0.0:
+				continue
 		# Bend back towards the limit, but not too hard: a limb far past its
 		# limit used to be flung back at 100+ rad/s, overshoot, and whirl
 		# round like a helicopter.
@@ -465,12 +647,45 @@ func _solve_limits(dt: float) -> void:
 			sb.angular_velocity += imp * ib
 
 
+## A joint pulled apart by `gap` (more than TEAR): the limb goes back on,
+## moving as the part it hangs from does. (Stretchy limbs that pop off and
+## spring back would start here.)
+func _joint_torn(l: Array, gap: Vector2) -> void:
+	var a: FighterPart = l[0]
+	var b: FighterPart = l[1]
+	b.global_position += gap
+	b.linear_velocity = a.linear_velocity
+	b.angular_velocity = a.angular_velocity
+
+
+## Back on our feet as one standing body (tier 0). Not while nailed or tied
+## to ourselves (we stay a ragdoll).
 func stand_up() -> void:
-	if state != "ragdoll" or hp <= 0.0:
+	if state != "ragdoll" or hp <= 0.0 or FighterRig.held_down(self):
 		return
 	_resting = false
-	var c := center()
+	var g: Vector2 = world.gravity_dir()
+	var up := -g if g != Vector2.ZERO else Vector2.UP
+	var c := center() + up * 10.0
+	var tor = parts.get("torso")
+	if rig and tor and is_instance_valid(tor) and absf(wrapf(tor.rotation - (up.angle() + PI * 0.5), -PI, PI)) < 0.5:
+		# up on our feet already (an awake ragdoll's scramble): right where we stand
+		var segs := FighterRagdoll.beast_segs(self, Vector2.ZERO) if beast else FighterRagdoll.person_segs(self, Vector2.ZERO, pose_from(0.0, 0.0, true, aim, 0.0))
+		c = tor.global_position - (segs.torso[0] as Vector2).rotated(up.angle() + PI * 0.5)
 	var v: Vector2 = parts.torso.linear_velocity if parts.has("torso") and is_instance_valid(parts.torso) else Vector2.ZERO
+	var vg := _ground_v if rig else Vector2.ZERO   # (what an awake one stood on: a moving car...)
+	_ground_v = Vector2.ZERO
+	if rig:
+		v = (v - vg) * 0.6 + vg
+	if _grip:
+		FighterRig.ungrip(self, true)   # (still holding it: tier 0 puts it in the hand)
+	if not _catch.is_empty():
+		FighterTricks.let_go(self, false)
+	rig = false
+	muscle = 0.0
+	rig_mode = ""
+	if mood == "scared" and alive():
+		mood = "calm"
 	for j in pins:
 		if is_instance_valid(j):
 			j.queue_free()
@@ -481,11 +696,43 @@ func stand_up() -> void:
 		if is_instance_valid(p):
 			p.queue_free()
 	parts.clear()
-	make_standing(c + Vector2(0, -10), v * 0.3)
+	make_standing(c, v * 0.3 if vg == Vector2.ZERO else v)
 	FighterRagdoll.carry_links(self, old)   # (balloons, ropes and glue stay on)
 	_soft = false
 	_pickup_near(160.0)
 	world.fx_event("getup", {"p": c})
+
+
+## Only knocked over (or 🧍 Stand): getting up. With room for another awake
+## ragdoll, a scramble back up with muscles (FighterRig); without, straight
+## up as before. Nailed or tied: it can only struggle where it is.
+func get_up() -> void:
+	if state != "ragdoll" or hp <= 0.0 or puppet:
+		return
+	if FighterRig.scramble_ok(self) and FighterRig.start(self, "getup"):
+		return
+	if FighterRig.held_down(self):
+		down_t = GETUP_AFTER * 0.5   # (try again in a bit)
+		return
+	stand_up()
+
+
+## 🤸 Flop (`on`): floppy until 🧍 Stand (it lies there even unhurt). Off:
+## gets back up.
+func flop(on: bool) -> void:
+	if puppet or not alive():
+		return
+	flopped = on
+	if on:
+		if state == "stand":
+			ragdoll(Vector2.ZERO, true)
+		else:
+			FighterRig.go_limp(self)
+		mood = "calm"
+	elif state == "ragdoll":
+		wake()
+		down_t = GETUP_AFTER
+		get_up()
 
 
 # ---------------------------------------------------------------- weapons
@@ -518,30 +765,40 @@ func _reach() -> float:
 
 
 func equip(toy: Toy) -> bool:
-	if beast or toy == null or not alive():
+	if toy == null or not alive():
 		return false
+	if beast and not (toy.def.has("armor") and String(toy.def.armor.slot) == "helmet"):
+		return false   # (a beast can wear a helmet, though: a T-Rex in a Knight's helmet)
 	if toy.def.has("armor"):
 		var a: Dictionary = toy.def.armor
 		# one of each: a second helmet, vest or shield doesn't add more armor
 		match String(a.slot):
+			"back", "feet":
+				return FighterTricks.wear(self, toy, String(a.slot))   # 🎒 a jetpack, a parachute, bouncy boots
 			"helmet":
 				if helmet != "":
 					return false
-				helmet = "army"
+				FighterTricks.put_on_helmet(self, toy, float(a.value))
+				world.remove(toy.uid, false)
+				world.fx_event("equip", {"p": center()})
+				_trick_key += 1
+				return true
 			"body":
 				if body_armor:
 					return false
 				body_armor = true
 			"shield":
-				if shield:
+				if shield or popped.has("arm_f"):
 					return false
 				shield = true
+				shield_v = float(a.value)
+				shield_paint = toy.paint
 		armor = minf(0.7, armor + float(a.value))
 		world.remove(toy.uid, false)
 		world.fx_event("equip", {"p": center()})
 		return true
-	if not toy.def.has("weapon"):
-		return false
+	if not toy.def.has("weapon") or not FighterTricks.can_hold(self, toy):
+		return false   # (an arm popped off: not the weapon hand's, or two-handed)
 	_drop_weapon(Vector2(0, -120))
 	weapon_id = toy.id
 	weapon_toy = toy
@@ -557,6 +814,8 @@ func equip(toy: Toy) -> bool:
 
 
 func _drop_weapon(vel: Vector2) -> void:
+	if _grip:
+		FighterRig.ungrip(self, false)
 	if weapon_toy and is_instance_valid(weapon_toy):
 		var t2 := weapon_toy
 		t2.extra.erase("held_by")
@@ -577,7 +836,7 @@ func _pickup_near(r: float) -> void:
 	var best: Toy = null
 	var bd := r
 	for t2 in world.toys():
-		if t2.def.has("weapon") and not t2.extra.has("held_by"):
+		if t2.def.has("weapon") and not t2.extra.has("held_by") and FighterTricks.can_hold(self, t2):
 			var d: float = t2.global_position.distance_to(center())
 			if d < bd and (weapon_id == "" or t2.id == weapon_id or int(t2.get_meta("dropped_by", -1)) == uid) and _loose(t2):
 				bd = d
@@ -601,6 +860,9 @@ func _loose(t2: Toy) -> bool:
 
 
 func _hand_world() -> Vector2:
+	if state != "stand" and not puppet:
+		var la = parts.get("larm_f")
+		return la.to_global(Vector2(0.0, la.half.y)) if la and is_instance_valid(la) else center()
 	var o := pose()
 	if o.is_empty():
 		return center()
@@ -626,6 +888,7 @@ func hurt(amount: float, knock := Vector2.ZERO, from = null) -> void:
 		dmg *= 0.5
 		world.fx_event("clang", {"p": center() + Vector2(facing * 16.0 * size, -10)})
 	hp -= dmg
+	PlayAim.hit_mark(world, self, from, dmg)   # (🎮 someone playing whoever hit us: a tick on their screen)
 	if dmg > 0.5:
 		world.quiet_t = 0.0      # the battle's still going (see World.brave)
 	flash = 1.0
@@ -653,6 +916,7 @@ func hurt(amount: float, knock := Vector2.ZERO, from = null) -> void:
 		if state == "stand":
 			ragdoll(knock / sqrt(maxf(1.0, _mass_k())))
 		else:
+			FighterRig.go_limp(self)   # (awake: a big hit still knocks us floppy)
 			for p in all_bodies():
 				p.apply_central_impulse(knock * p.mass * 0.5)
 	elif state == "stand" and is_instance_valid(body):
@@ -660,6 +924,16 @@ func hurt(amount: float, knock := Vector2.ZERO, from = null) -> void:
 	elif state == "ragdoll":
 		for p in all_bodies():
 			p.apply_central_impulse(knock * p.mass * 0.4)
+
+
+## A hit landing at `p` (a blow, a bullet): on the head, the weapon arm or a
+## leg it does a bit more (FighterTricks.hurt_part: a BONK! and dizzy stars,
+## a sore hand, a limp...). `part`: which part it hit, if that's known.
+func hurt_at(p: Vector2, amount: float, knock := Vector2.ZERO, from = null, part := "") -> void:
+	if puppet or state == "dead":
+		hurt(amount, knock, from)
+		return
+	FighterTricks.hurt_part(self, part if part != "" else FighterTricks.quick_part(self, p), amount, knock, from)
 
 
 func _mass_k() -> float:
@@ -671,6 +945,7 @@ func _ko(knock: Vector2, from) -> void:
 		thaw(true)
 	if state == "stand":
 		ragdoll(knock / sqrt(_mass_k()))
+	FighterRig.go_limp(self)
 	stun_t = 0.0
 	lift_t = 0.0
 	goo_t = 0.0
@@ -682,7 +957,7 @@ func _ko(knock: Vector2, from) -> void:
 		from.kos += 1
 		if from.player_id >= 0 and from.kos >= 5:
 			Settings.award("hero")
-	world.on_fighter_ko(self)
+	world.on_fighter_ko(self, from)   # (who did it: the KO feed, see WorldBattle)
 
 
 func revive() -> void:
@@ -695,10 +970,17 @@ func revive() -> void:
 		pop_bubble(false)
 	stun_t = 0.0
 	goo_t = 0.0
+	if tricks:
+		FighterTricks.cure(self)   # (limbs back on, band-aids off)
 	if state == "dead":
 		state = "ragdoll"
 	mood = "calm"
-	stand_up()
+	flopped = false
+	down_t = GETUP_AFTER
+	if FighterRig.held_down(self):
+		get_up()     # (nailed or tied: awake where it is)
+	else:
+		stand_up()   # 💖 straight back on its feet (no scrambling up)
 
 
 ## `hit`: how fast the other thing was coming at us, pointing at us (its own
@@ -708,6 +990,8 @@ func on_part_impact(_p: FighterPart, other, closing: float, at: Vector2, hit := 
 		return   # (lying still: a bump from just before we froze)
 	if bubble_t > 0.0 and closing > 200.0:
 		pop_bubble()   # bumped into something: pop!
+	if (tricks or other is Toy) and FighterTricks.impact(self, other, closing, at, hit):
+		return   # (🟢 bouncy boots: no bumps landing, BOING)
 	if state == "stand":
 		# a really fast smack hurts whatever it is (landing from high up, a cannon
 		# ball, a body thrown by a blast), but not the flailing arms of someone a
@@ -1030,6 +1314,8 @@ func _show_status() -> void:
 		s += "+goo"
 	if wet > 0.3:
 		s += "+wet"
+	if not beast_job.is_empty():
+		s += BeastAI.flags(self)   # (what's in its jaws or trunk)
 	mood = s
 
 
@@ -1061,8 +1347,14 @@ func physics_step(dt: float) -> void:
 		mood = mood.get_slice("+", 0)
 	wind = _wind_next
 	_wind_next = Vector2.ZERO
+	if _tug > 0.0:
+		# something tied to us pulled us up last step (a balloon bunch, a crane)
+		var tug := _tug
+		_tug = 0.0
+		if (state == "stand" or rig) and alive() and frozen_t <= 0.0:
+			FighterRig.lifted(self, tug, dt)
 	_step(dt)
-	if frozen_t > 0.0 or bubble_t > 0.0 or stun_t > 0.0 or goo_t > 0.0 or wet > 0.3:
+	if frozen_t > 0.0 or bubble_t > 0.0 or stun_t > 0.0 or goo_t > 0.0 or wet > 0.3 or not beast_job.is_empty():
 		_show_status()
 
 
@@ -1074,6 +1366,8 @@ func _step(dt: float) -> void:
 	swing = maxf(0.0, swing - dt)
 	reload_t = maxf(0.0, reload_t - dt)   # reloading goes on between fights too
 	_effects_step(dt)
+	if tricks:
+		FighterTricks.step(self, dt)   # (a limb popped off, dizzy, a jetpack...)
 	if burning > 0.0:
 		burning -= dt
 		hurt(12.0 * dt)
@@ -1103,12 +1397,23 @@ func _step(dt: float) -> void:
 		"ragdoll":
 			if frozen_t > 0.0:
 				return   # an ice block: nothing moves
+			if rig:
+				FighterRig.step(self, dt)   # (awake: muscles, feet, its weapon; it may stand up)
+				if state != "ragdoll":
+					return
 			_solve_limits(dt)
 			down_t += dt
-			var tor = parts.get("torso")
-			var slow: bool = tor != null and is_instance_valid(tor) and tor.linear_velocity.length() < 70.0
-			if held_by.is_empty() and down_t > 1.5 and slow and lift_t <= 0.0:
-				stand_up()
+			if not rig:
+				if _grip:
+					FighterRig.grip_floppy(self, dt)   # (tripped: hanging on to the weapon a moment)
+				if hp > 0.0 and not flopped:
+					FighterTricks.maybe_catch(self)   # (falling past a rope or a ledge: grab it)
+				var tor = parts.get("torso")
+				var slow: bool = tor != null and is_instance_valid(tor) and tor.linear_velocity.length() < 70.0
+				# (scrambling up takes a moment: it starts that much sooner)
+				var wait := GETUP_AFTER - FighterRig.RAMP if down_t > GETUP_AFTER - FighterRig.RAMP and FighterRig.scramble_ok(self) else GETUP_AFTER
+				if held_by.is_empty() and not flopped and down_t > wait and slow and lift_t <= 0.0:
+					get_up()
 			return
 	if not is_instance_valid(body) or frozen_t > 0.0:
 		return
@@ -1123,6 +1428,10 @@ func _step(dt: float) -> void:
 			if state != "stand" or not is_instance_valid(body):
 				return
 	_ground_check()
+	if not grounded:
+		FighterTricks.maybe_catch(self)   # (falling past a rope or a ledge: grab it)
+		if state != "stand":
+			return
 	if carrying != null:
 		FighterAI.carry(self, dt)
 	if weapon_toy and is_instance_valid(weapon_toy):
@@ -1162,6 +1471,9 @@ func _step(dt: float) -> void:
 			flash = 0.8
 		_locomote(dt)
 		return
+	if beast and BeastAI.busy(self, dt):
+		_locomote(dt)   # (fetching, chomping, a trunk throw...: BeastAI walks it)
+		return
 	if player_id >= 0:
 		FighterAI.player(self, dt)
 	elif world.battle_on:
@@ -1179,7 +1491,7 @@ func _step(dt: float) -> void:
 ## beaming or tying us, and we aren't lying on something that moves), our
 ## bodies freeze where they are until wake().
 func _rest_check(dt: float) -> void:
-	if puppet or not held_by.is_empty() or burning > 0.0 or acid > 0.0 or lift_t > 0.0 or frozen_t > 0.0 \
+	if puppet or not held_by.is_empty() or burning > 0.0 or acid > 0.0 or lift_t > 0.0 or frozen_t > 0.0 or not nails.is_empty() \
 			or parts.is_empty() or not parts.has("torso") or world.gravity_vec().length() < REST_GRAVITY:
 		_rest_t = 0.0
 		_still_t = 0.0
@@ -1274,8 +1586,14 @@ func _locomote(dt: float) -> void:
 	# attacking can knock ourselves over (a barrel right next to us), so check again
 	if state != "stand" or not is_instance_valid(body):
 		return
+	if seat != 0 and BeastAI.ride(self, dt):
+		return   # riding in a saddle
+	if ride_seat != 0 and Seats.ride(self, dt):
+		return   # 🪑 buckled into a seat: steering instead of walking
 	var speed := float(def.get("speed", 150.0)) * (1.3 if pers == "berserk" else 1.0) * (1.7 if charge_t > 0.0 else 1.0)
 	speed *= minf(1.0, sqrt(size))
+	if tricks:
+		speed *= FighterTricks.walk_k(self)   # (hopping on one leg, staggering about dizzy)
 	if world.in_liquid(center()) != "":
 		speed *= 0.5
 	if goo_t > 0.0:
@@ -1323,12 +1641,18 @@ func _locomote(dt: float) -> void:
 	else:
 		stuck_t = 0.0
 		stuck_x = body.global_position.x
+	if tricks:
+		FighterTricks.before_jump(self)   # (🚀 a jetpack hop instead)
 	if want_jump and grounded:
 		want_jump = false
 		stuck_t = 0.0
 		var jv := 560.0 * (1.15 if def.get("jumpy", false) else 1.0) * (0.8 if beast else 1.0) * (0.6 if goo_t > 0.0 else 1.0)
+		if tricks and String(gear.get("feet", "")) == "bouncy_boots":
+			jv *= FighterTricks.BOOTS_JUMP   # 🟢 boing!
 		body.linear_velocity.y = -jv * sqrt(maxf(0.6, size))
 		world.fx_event("jump", {"p": body.global_position + Vector2(0, half_size().y)})
+	if tricks:
+		FighterTricks.after_walk(self, dt)   # (hopping along on one foot)
 
 
 ## Where to stand, which way to face and aim, and attacking when in range
@@ -1342,6 +1666,8 @@ func _act(dt: float) -> void:
 			move = clampf(d.x / 60.0, -1.0, 1.0) if absf(d.x) > 50.0 else 0.0
 			if d.length() < 90.0:
 				ally.hp = minf(ally.max_hp, ally.hp + 25.0 * dt)
+				if ally.tricks:
+					FighterTricks.medic(ally)   # (limbs back on, heart plasters, no more dizzy)
 				if ally.state == "ragdoll":
 					ally.down_t = 99.0
 				if randf() < dt * 3.0:
@@ -1439,6 +1765,8 @@ func deflects(from: Vector2) -> bool:
 func _process(_d: float) -> void:
 	if puppet and not shows("ice"):
 		t += _d
+	if world != null:
+		FighterCharm.frame(self, _d)   # 😊 eyes, squash and stretch, cheering, a scarf... (not lying still)
 	if _same_picture():
 		return
 	queue_redraw()
@@ -1452,7 +1780,8 @@ func _same_picture() -> bool:
 	if puppet or not (_resting or frozen_t > 0.0) or flash > 0.0 or burning > 0.0:
 		_pic_key.clear()
 		return false
-	var key := [state, mood, team, hp, paint, helmet, body_armor, shield, facing, player_id, size, weapon_id, center()]
+	var key := [state, mood, team, hp, paint, helmet, body_armor, shield, facing, player_id, size, weapon_id, center(), _trick_key,
+		style_hat, style_wrap]
 	if key == _pic_key:
 		return true
 	_pic_key = key

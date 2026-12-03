@@ -4,8 +4,41 @@ extends Node2D
 
 var kind := "tree"
 var scale_f := 1.0
-var extra := {}
+var extra := {}                # its colour; a tree's "apples" (0-4: 🎪 SetpieceKinds.AppleTrees)
 var _t := 0.0
+# 🌬️ bending in the wind: fans and Big Wind lean it over (push), blasts give it a shove (poke)
+var push := 0.0                # how far the air leans it (radians, + is to the right)
+var bend := 0.0
+var _bend_v := 0.0
+var shake := 0.0               # 1 = just shaken (apples falling), fades away
+const BENDY := ["tree", "pine", "palm", "flower", "fern", "bush", "glow_plant", "lollipop"]
+const SWAYS := ["flower", "glow_plant", "palm", "tree", "fern"]
+
+
+## Fans and Big Wind lean the plants (Effects, a few times a second): `gust`
+## (radians) everywhere, plus each switched-on fan's breath in front of it.
+static func blow(world: Node, gust: float, fans: Array) -> void:
+	for d in world.decor.get_children():
+		if not (d is Decor) or not (d.kind in BENDY):
+			continue
+		var p := gust
+		for t: Toy in fans:
+			var dir := Vector2.RIGHT.rotated(t.rotation) * t.facing
+			var to: Vector2 = d.position + Vector2(0, -40) - t.global_position
+			var reach := 420.0 * t.size_scale
+			if to.length() < reach and to.normalized().dot(dir) > 0.6:
+				p += signf(dir.x) * 0.3 * (1.0 - to.length() / reach) * ToyLogic.rev_sign(t)
+		d.push = clampf(p, -0.35, 0.35)
+
+
+## A blast at `at` pushes the plants near it over (they spring back).
+static func poke(world: Node, at: Vector2, r: float) -> void:
+	for d in world.decor.get_children():
+		if not (d is Decor) or not (d.kind in BENDY):
+			continue
+		var to: Vector2 = d.position + Vector2(0, -60) - at
+		if to.length() < r:
+			d._bend_v += signf(to.x if to.x != 0.0 else 1.0) * 5.0 * (1.0 - to.length() / r)
 
 
 func _ready() -> void:
@@ -14,15 +47,26 @@ func _ready() -> void:
 
 
 func _process(d: float) -> void:
-	if kind in ["flower", "glow_plant", "palm", "tree", "fern"]:
+	var moving := false
+	if push != 0.0 or bend != 0.0 or _bend_v != 0.0 or shake > 0.0:
+		# a springy lean: toward the wind's push, wobbling back from a shove
+		var flutter := sin(_t * 9.0) * absf(push) * 0.12
+		_bend_v += ((push + flutter) - bend) * 60.0 * d - _bend_v * 6.0 * d
+		bend += _bend_v * d
+		shake = maxf(0.0, shake - d * 2.0)
+		if absf(bend) < 0.0005 and absf(_bend_v) < 0.002 and push == 0.0:
+			bend = 0.0
+			_bend_v = 0.0
+		moving = true
+	if moving or kind in SWAYS:
 		_t += d
 		queue_redraw()
 
 
 func _draw() -> void:
 	var s := scale_f
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(s, s))
-	var sway := sin(_t * 1.4) * 0.04
+	draw_set_transform(Vector2.ZERO, clampf(bend, -0.5, 0.5) * (0.4 if kind == "pine" else 1.0), Vector2(s, s))
+	var sway := sin(_t * 1.4) * 0.04 + sin(_t * 30.0) * 0.05 * shake
 	match kind:
 		"tree":
 			draw_colored_polygon(PackedVector2Array([Vector2(-12, 0), Vector2(12, 0), Vector2(8, -110), Vector2(-8, -110)]), Color("8b5a2b"))
@@ -31,7 +75,7 @@ func _draw() -> void:
 				draw_circle(p + Vector2(4, 6), b[1], Color(0, 0, 0, 0.12), true, -1.0, true)
 				draw_circle(p, b[1], Color("4cb848"), true, -1.0, true)
 				draw_circle(p + Vector2(-b[1] * 0.25, -b[1] * 0.3), b[1] * 0.55, Color("6ad35f"), true, -1.0, true)
-			for i in 4:
+			for i in clampi(int(extra.get("apples", 4)), 0, 4):
 				draw_circle(Vector2(-40 + i * 26, -150 + (i % 2) * 30) + Vector2(sway * 60.0, 0), 6.0, Color("ff5a5a"), true, -1.0, true)
 		"pine":
 			draw_rect(Rect2(-8, -30, 16, 30), Color("6d4526"))

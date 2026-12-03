@@ -16,10 +16,27 @@ static func _tf(ci: CanvasItem, p: Vector2, rot: float, sc: Vector2) -> void:
 
 
 static func draw(f) -> void:
+	var ci: CanvasItem = canvas if canvas != null else f
+	if canvas == null and f._ghost_n > 0:
+		CharmArt.trail(ci, f)   # 💨 a speed trail behind a ragdoll flying fast
 	if f.beast:
+		CharmArt.wrap_behind(ci, f)   # (🦸 a cape)
 		_beast(f)
+		if f.style_wrap == "scarf":
+			CharmArt.beast_scarf(ci, f)   # 🧣 (its points are where they're drawn already)
+		# (squashed landing, hopping: the helmet and hat go along)
+		var keep := outer
+		if canvas == null and f._charm_on:
+			outer = outer * FighterCharm.body_xf(f)
+		if f.helmet != "" or f.tricks:
+			TrickArt.beast_bits(f)   # (a T-Rex in a Knight's helmet, dizzy stars)
+		if f.style_hat != "":
+			CharmArt.beast_front(ci, f)   # 🎩 (a T-Rex in a top hat)
+		outer = keep
+		ci.draw_set_transform_matrix(outer)
 	else:
 		_person(f)
+	_nails(f)
 	_status(f)
 
 
@@ -44,36 +61,70 @@ static func _person(f) -> void:
 		skin = skin.lerp(Color(1.0, 0.95, 0.5), 0.5)
 	var limb := 7.0 * s
 	var standing: bool = (f.puppet and String(f.net.get("st", "stand")) == "stand") or (not f.puppet and f.state == "stand")
+	# 🧩 limb tricks (popped-off limbs, band-aids, a jetpack...: FighterTricks.look)
+	var lk: Dictionary = FighterTricks.look(f) if f.tricks else FighterTricks.NONE
+	var miss: Dictionary = lk.get("miss", FighterTricks.NONE)
 	if standing:
 		var c: Vector2 = f.center()
 		var o: Dictionary = f.pose()
+		if canvas == null and f._cheer:
+			FighterCharm.cheer_pose(f, o)   # 🎉 we won! arms up, waving (only drawn so)
 		var P := func(k: String) -> Vector2: return c + f.flipped(o[k])
+		var tp := TrickArt.stand_parts(f, c, o) if not lk.is_empty() else FighterTricks.NONE
 		# shadow
 		ci.draw_colored_polygon(Art.ellipse(c + Vector2(0, 46.0 * s), 16.0 * s, 3.5 * s, 16), Color(0, 0, 0, 0.18))
+		if f.style_wrap != "":
+			CharmArt.wrap_behind(ci, f)   # 🦸 a cape, a 🧣 scarf's end (they're where they're drawn already)
+		# 😊 squashed landing, stretched jumping, a cheering hop, a shiver: the
+		# whole picture (not its shadow), about its feet
+		var keep := outer
+		if canvas == null and f._charm_on:
+			outer = outer * FighterCharm.body_xf(f)
+			ci.draw_set_transform_matrix(outer)
+		if not lk.is_empty():
+			TrickArt.behind(f, ci, lk, tp)
 		# back limbs
-		_line(ci, [P.call("hip"), P.call("knee_b"), P.call("foot_b")], pants.darkened(0.25), limb)
-		_line(ci, [P.call("shoulder"), P.call("elbow_b"), P.call("hand_b")], shirt.darkened(0.3), limb * 0.85)
+		if not miss.has("leg_b"):
+			_line(ci, [P.call("hip"), P.call("knee_b"), P.call("foot_b")], pants.darkened(0.25), limb)
+		if not miss.has("arm_b"):
+			_line(ci, [P.call("shoulder"), P.call("elbow_b"), P.call("hand_b")], shirt.darkened(0.3), limb * 0.85)
 		# torso
 		_line(ci, [P.call("shoulder"), P.call("hip")], shirt, 14.0 * s)
 		if f.body_armor:
 			_line(ci, [P.call("shoulder") + Vector2(0, 3 * s), P.call("hip") - Vector2(0, 5 * s)], Color("95a5a6"), 15.0 * s)
 			ci.draw_line(P.call("shoulder") + Vector2(-4 * s * f.facing, 6 * s), P.call("hip") + Vector2(-4 * s * f.facing, -8 * s), Color(1, 1, 1, 0.3), 2.0, true)
 		# front leg
-		_line(ci, [P.call("hip"), P.call("knee_f"), P.call("foot_f")], pants, limb)
-		ci.draw_circle(P.call("foot_f") + Vector2(2 * s * f.facing, 0), 4.0 * s, INK, true, -1.0, true)
-		ci.draw_circle(P.call("foot_b") + Vector2(2 * s * f.facing, 0), 4.0 * s, INK.lightened(0.15), true, -1.0, true)
+		if not miss.has("leg_f"):
+			_line(ci, [P.call("hip"), P.call("knee_f"), P.call("foot_f")], pants, limb)
+			ci.draw_circle(P.call("foot_f") + Vector2(2 * s * f.facing, 0), 4.0 * s, INK, true, -1.0, true)
+		if not miss.has("leg_b"):
+			ci.draw_circle(P.call("foot_b") + Vector2(2 * s * f.facing, 0), 4.0 * s, INK.lightened(0.15), true, -1.0, true)
 		# head
 		_head(f, ci, P.call("head"), 0.0, s, skin)
+		if f.style_wrap != "":
+			CharmArt.wrap_front(ci, f, P.call("neck") + Vector2(0, 4.0 * s), 0.0)   # (round the neck, under the chin)
 		# front arm (in front of the body) and shield
-		_line(ci, [P.call("shoulder"), P.call("elbow_f"), P.call("hand_f")], shirt.lightened(0.05), limb * 0.85)
-		ci.draw_circle(P.call("hand_f"), 3.6 * s, skin, true, -1.0, true)
+		if not miss.has("arm_f"):
+			_line(ci, [P.call("shoulder"), P.call("elbow_f"), P.call("hand_f")], shirt.lightened(0.05), limb * 0.85)
+			ci.draw_circle(P.call("hand_f"), 3.6 * s, skin, true, -1.0, true)
 		if f.shield:
 			var sp: Vector2 = P.call("shoulder") + Vector2(f.facing * 13.0 * s, 14.0 * s)
 			_shield(ci, sp, s, f.team_color(), 0.0)
+		if not lk.is_empty():
+			TrickArt.front(f, ci, lk, tp, true)
+		if outer != keep:
+			outer = keep
+			ci.draw_set_transform_matrix(outer)
 	else:
 		var parts := _rag_parts(f)
 		if parts.is_empty():
 			return
+		if lk.has("st"):
+			parts = TrickArt.stretched(parts, lk.st, s)   # (pulled hard: stretched thin like rubber)
+		if f.style_wrap != "":
+			CharmArt.wrap_behind(ci, f)
+		if not lk.is_empty():
+			TrickArt.behind(f, ci, lk, parts)
 		for k in ["thigh_b", "shin_b"]:
 			_limb(ci, parts, k, pants.darkened(0.25), limb)
 		for k in ["uarm_b", "larm_b"]:
@@ -85,10 +136,15 @@ static func _person(f) -> void:
 			_limb(ci, parts, k, pants, limb)
 		if parts.has("head"):
 			_head(f, ci, parts.head[0], parts.head[1], s, skin)
+		if f.style_wrap != "" and parts.has("torso"):
+			var tor: Array = parts.torso
+			CharmArt.wrap_front(ci, f, (tor[0] as Vector2) - Vector2(0, float(tor[2]) * 0.85).rotated(float(tor[1])), float(tor[1]))
 		for k in ["uarm_f", "larm_f"]:
 			_limb(ci, parts, k, shirt.lightened(0.05), limb * 0.85)
 		if f.shield and parts.has("larm_f"):
 			_shield(ci, parts.larm_f[0], s, f.team_color(), parts.larm_f[1])
+		if not lk.is_empty():
+			TrickArt.front(f, ci, lk, parts, false)
 
 
 static func _line(ci: CanvasItem, pts: Array, col: Color, w: float) -> void:
@@ -119,7 +175,7 @@ static func _limb(ci: CanvasItem, parts: Dictionary, k: String, col: Color, w: f
 		return
 	var e: Array = parts[k]
 	var up := Vector2(0, -1).rotated(float(e[1])) * float(e[2]) * shrink
-	_line(ci, [e[0] + up, e[0] - up], col, w)
+	_line(ci, [e[0] + up, e[0] - up], col, w * (float(e[3]) if e.size() > 3 else 1.0))   # (a 4th: stretched thin, see TrickArt.stretched)
 
 
 static func _head(f, ci: CanvasItem, c: Vector2, rot: float, s: float, skin: Color) -> void:
@@ -142,9 +198,13 @@ static func _head(f, ci: CanvasItem, c: Vector2, rot: float, s: float, skin: Col
 			ci.draw_line(e + Vector2(-2.5, -2.5) * s, e + Vector2(2.5, 2.5) * s, INK, 2.0, true)
 			ci.draw_line(e + Vector2(-2.5, 2.5) * s, e + Vector2(2.5, -2.5) * s, INK, 2.0, true)
 		ci.draw_line(Vector2(r * 0.05, r * 0.45), Vector2(r * 0.6, r * 0.45), INK, 2.0, true)
+	elif canvas == null and f._cheer:
+		CharmArt.eyes(ci, f, eye, r, s, mood, rot)   # 🎉 happily shut...
+		CharmArt.cheer_mouth(ci, r)                  # ...and a big open smile
 	else:
-		ci.draw_circle(eye, 2.2 * s, INK, true, -1.0, true)
-		ci.draw_circle(eye + Vector2(-r * 0.42, 0), 2.0 * s, INK, true, -1.0, true)
+		CharmArt.eyes(ci, f, eye, r, s, mood, rot)   # 👀 blinking, looking about, squinting
+		if mood == "scared":
+			CharmArt.sweat(ci, f, Vector2.ZERO, r, s)   # 💦
 		match mood:
 			"angry":
 				ci.draw_line(eye + Vector2(-r * 0.62, -r * 0.32), eye + Vector2(r * 0.12, -r * 0.14), INK, 2.2, true)
@@ -159,8 +219,28 @@ static func _head(f, ci: CanvasItem, c: Vector2, rot: float, s: float, skin: Col
 				ci.draw_polyline(PackedVector2Array([Vector2(r * 0.0, r * 0.4), Vector2(r * 0.15, r * 0.55), Vector2(r * 0.3, r * 0.4), Vector2(r * 0.45, r * 0.55), Vector2(r * 0.6, r * 0.4)]), INK, 1.8, true)
 				ci.draw_arc(eye, 3.6 * s, 0, TAU, 10, INK, 1.2, true)
 			_:
-				ci.draw_arc(Vector2(r * 0.35, r * 0.18), r * 0.32, 0.4, PI - 0.6, 8, INK, 2.0, true)
+				if f._shake != 0.0 and canvas == null:
+					CharmArt.cold_mouth(ci, r, f.t)   # 🥶 brrr
+				else:
+					ci.draw_arc(Vector2(r * 0.35, r * 0.18), r * 0.32, 0.4, PI - 0.6, 8, INK, 2.0, true)
 	# helmets
+	if helm == "ninja":
+		ci.draw_circle(Vector2.ZERO, r * 1.02, Color("2d3436"), true, -1.0, true)
+		ci.draw_rect(Rect2(Vector2(-r * 0.1, -r * 0.32), Vector2(r * 1.05, r * 0.38)), skin)
+		ci.draw_circle(eye, 2.2 * s, INK, true, -1.0, true)
+		ci.draw_line(Vector2(-r * 1.0, -r * 0.55), Vector2(r * 1.0, -r * 0.55), f.team_color(), 3.0 * s, true)
+		ci.draw_line(Vector2(-r * 1.0, -r * 0.55), Vector2(-r * 1.8, -r * 0.2), f.team_color(), 3.0 * s, true)
+	else:
+		helmet(ci, helm, r, s, f.team_color())
+	if f.style_hat != "" and canvas == null and FighterCharm.hat_shows(f):
+		CharmArt.hat(ci, String(f.style_hat), r, f.team_color())   # 🎩 (not under a real helmet)
+	_tf(ci, Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Helmet `helm` (army, knight, viking, hood, beret, medic) on a head of
+## radius `r` round (0, 0), facing right, in whatever space it's drawn in (a
+## fighter's head, a beast's, or one knocked off lying about: TrickArt).
+static func helmet(ci: CanvasItem, helm: String, r: float, s: float, team: Color) -> void:
 	match helm:
 		"army":
 			ci.draw_colored_polygon(_dome(r * 1.12, 0.0), Color("556b2f"))
@@ -168,7 +248,7 @@ static func _head(f, ci: CanvasItem, c: Vector2, rot: float, s: float, skin: Col
 		"knight":
 			ci.draw_circle(Vector2.ZERO, r * 1.08, Color("bdc3c7"), true, -1.0, true)
 			ci.draw_rect(Rect2(Vector2(0, -r * 0.25), Vector2(r * 1.05, r * 0.2)), INK)
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(-r * 0.2, -r * 1.05), Vector2(r * 0.2, -r * 1.05), Vector2(-r * 0.6, -r * 1.7)]), f.team_color())
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(-r * 0.2, -r * 1.05), Vector2(r * 0.2, -r * 1.05), Vector2(-r * 0.6, -r * 1.7)]), team)
 			ci.draw_arc(Vector2.ZERO, r * 1.08, 0, TAU, 20, Color("7f8c8d"), 2.0, true)
 		"viking":
 			ci.draw_colored_polygon(_dome(r * 1.1, 0.0), Color("95a5a6"))
@@ -178,18 +258,11 @@ static func _head(f, ci: CanvasItem, c: Vector2, rot: float, s: float, skin: Col
 			ci.draw_colored_polygon(_dome(r * 1.15, 0.25), Color("2e7d32"))
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(-r * 1.1, -r * 0.3), Vector2(-r * 1.9, r * 0.1), Vector2(-r * 1.0, r * 0.4)]), Color("2e7d32"))
 		"beret":
-			ci.draw_colored_polygon(Art.ellipse(Vector2(-r * 0.1, -r * 0.8), r * 1.0, r * 0.4, 16, -0.15), f.team_color().darkened(0.2))
+			ci.draw_colored_polygon(Art.ellipse(Vector2(-r * 0.1, -r * 0.8), r * 1.0, r * 0.4, 16, -0.15), team.darkened(0.2))
 		"medic":
 			ci.draw_colored_polygon(_dome(r * 1.08, 0.0), Color.WHITE)
 			ci.draw_rect(Rect2(Vector2(-r * 0.12, -r * 0.95), Vector2(r * 0.24, r * 0.6)), Color("e74c3c"))
 			ci.draw_rect(Rect2(Vector2(-r * 0.3, -r * 0.77), Vector2(r * 0.6, r * 0.24)), Color("e74c3c"))
-		"ninja":
-			ci.draw_circle(Vector2.ZERO, r * 1.02, Color("2d3436"), true, -1.0, true)
-			ci.draw_rect(Rect2(Vector2(-r * 0.1, -r * 0.32), Vector2(r * 1.05, r * 0.38)), skin)
-			ci.draw_circle(eye, 2.2 * s, INK, true, -1.0, true)
-			ci.draw_line(Vector2(-r * 1.0, -r * 0.55), Vector2(r * 1.0, -r * 0.55), f.team_color(), 3.0 * s, true)
-			ci.draw_line(Vector2(-r * 1.0, -r * 0.55), Vector2(-r * 1.8, -r * 0.2), f.team_color(), 3.0 * s, true)
-	_tf(ci, Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 static func _dome(r: float, low: float) -> PackedVector2Array:
@@ -210,115 +283,9 @@ static func _shield(ci: CanvasItem, c: Vector2, s: float, col: Color, rot: float
 
 
 # ----------------------------------------------------------------- beasts
+## (Beasts, standing or as ragdolls, are drawn by BeastArt.)
 static func _beast(f) -> void:
-	var ci: CanvasItem = canvas if canvas != null else f
-	var d: Dictionary = f.def
-	var s: float = f.size
-	var col: Color = d.get("color", Color("8e6e53"))
-	if f.paint.a > 0.0:
-		col = f.paint
-	if f.state == "dead":
-		col = col.lerp(Color(0.6, 0.6, 0.62), 0.45)
-	if f.flash > 0.0:
-		col = col.lerp(Color.WHITE, f.flash * 0.55)
-	if f.shows("ice"):
-		col = col.lerp(ICE, 0.45)
-	elif f.shows("zap") and int(f.t * 20.0) % 2 == 0:
-		col = col.lerp(Color(1.0, 0.95, 0.5), 0.45)
-	var standing: bool = (f.puppet and String(f.net.get("st", "stand")) == "stand") or (not f.puppet and f.state == "stand")
-	var b: Vector2 = d.body * s
-	var legs: float = float(d.legs) * s
-	var fc: float = f.facing
-	if standing:
-		var c: Vector2 = f.center()
-		var bc := c + Vector2(0, -legs * 0.5)
-		ci.draw_colored_polygon(Art.ellipse(c + Vector2(0, (b.y + legs) * 0.5), b.x * 0.45, 4.0 * s + b.y * 0.04, 18), Color(0, 0, 0, 0.18))
-		_tf(ci, bc, 0.0, Vector2(fc, 1.0))
-		_beast_body(f, ci, d, b, legs, col, true)
-		_tf(ci, Vector2.ZERO, 0.0, Vector2.ONE)
-	else:
-		var parts := _rag_parts(f)
-		if parts.has("tail"):
-			var tp: Array = parts.tail
-			_tf(ci, tp[0], tp[1], Vector2(fc, 1.0))
-			_tail(ci, d, float(d.tail) * s, b, col, true)
-			_tf(ci, Vector2.ZERO, 0.0, Vector2.ONE)
-		if parts.has("torso"):
-			var tor: Array = parts.torso
-			_tf(ci, tor[0], tor[1], Vector2(fc, 1.0))
-			# a long tail is its own ragdoll piece (drawn above), so don't draw a second one
-			_beast_body(f, ci, d, b, legs, col, false, not parts.has("tail"))
-			_tf(ci, Vector2.ZERO, 0.0, Vector2.ONE)
-		if parts.has("head"):
-			var hp: Array = parts.head
-			if parts.has("torso"):
-				ci.draw_line(parts.torso[0], hp[0], col.darkened(0.15), maxf(6.0, float(d.head) * s * 0.5), true)
-			_tf(ci, hp[0], hp[1], Vector2(fc, 1.0))
-			_beast_head(f, ci, d, float(d.head) * s, col, 0.0)
-			_tf(ci, Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-## Body, legs, neck, head and tail around the body centre (facing right).
-static func _beast_body(f, ci: CanvasItem, d: Dictionary, b: Vector2, legs: float, col: Color, standing: bool, with_tail := true) -> void:
-	var s: float = f.size
-	var moving := clampf(absf(f.move), 0.0, 1.0) if standing else 0.0
-	var dark := col.darkened(0.3)
-	var lw := maxf(4.0, b.y * 0.22)
-	var biped: bool = d.get("biped", false)
-	var leg_x: Array = [-b.x * 0.05, b.x * 0.05] if biped else [-b.x * 0.32, b.x * 0.3, -b.x * 0.26, b.x * 0.36]
-	var attach_y := b.y * 0.3
-	# far legs first
-	for i in leg_x.size():
-		var far := i % 2 == 1 if biped else i >= 2
-		var ph: float = f.walk + float(i) * (PI if biped else PI * 0.5)
-		var sw := sin(ph) * 0.5 * moving
-		var hip := Vector2(leg_x[i], attach_y)
-		var foot := hip + Vector2(sin(sw) * legs * 0.6, legs * 1.05 - maxf(0.0, cos(ph)) * legs * 0.18 * moving)
-		if not standing:
-			foot = hip + Vector2(sin(0.4 * (1 if i % 2 == 0 else -1)) * legs * 0.5, legs * 0.9)
-		var knee := (hip + foot) * 0.5 + Vector2((-1.0 if biped else 1.0) * legs * 0.12, 0)
-		var lc := dark.darkened(0.15) if far else dark
-		_line(ci, [hip, knee, foot], lc, lw)
-	# knocked out: the wings lie spread out and the tail stops wagging (f.t
-	# keeps going for the KO stars, here and on a friend's screen)
-	var ko := _knocked_out(f)
-	if d.get("wings", false):
-		var flap := wing_flap(f)
-		for sgn in [1.0, -1.0]:
-			var tip := Vector2(-b.x * 0.2, -b.y * 0.2) + Vector2(cos(-PI * 0.5 + flap * sgn), sin(-PI * 0.5 + flap * sgn)) * b.x * 1.4
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(-b.x * 0.3, 0), Vector2(b.x * 0.3, -b.y * 0.1), tip]), col.darkened(0.15 if sgn > 0 else 0.3))
-	if with_tail:
-		_tail(ci, d, float(d.tail) * s, b, col, false, 0.0 if ko else f.t, moving)
-	# body
-	var bp := Art.ellipse(Vector2.ZERO, b.x * 0.5, b.y * 0.5, 28)
-	ci.draw_colored_polygon(bp, col)
-	ci.draw_colored_polygon(Art.ellipse(Vector2(-b.x * 0.05, b.y * 0.18), b.x * 0.4, b.y * 0.22, 20), col.lightened(0.12))
-	ci.draw_polyline(Art.closed(bp), col.darkened(0.45), 2.0, true)
-	if d.get("plates", false):
-		for i in 6:
-			var x := lerpf(-b.x * 0.35, b.x * 0.3, i / 5.0)
-			var y := -b.y * 0.45 + absf(x) * 0.05
-			var hgt := b.y * (0.35 + 0.2 * sin(i / 5.0 * PI))
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(x - 9 * s, y + 4), Vector2(x, y - hgt), Vector2(x + 9 * s, y + 4)]), Color("e67e22"))
-	if f.team != "wild":
-		ci.draw_line(Vector2(b.x * 0.25, -b.y * 0.42), Vector2(b.x * 0.25, b.y * 0.42), f.team_color(), maxf(4.0, b.x * 0.06), true)
-	# neck and head
-	var neck_len := float(d.neck) * s
-	var hr := float(d.head) * s
-	var long_neck: bool = d.get("long_neck", false)
-	var sh := Vector2(b.x * 0.4, -b.y * 0.2)
-	var bob := sin(f.walk * 2.0) * 2.0 * s * moving
-	var hpos := sh + Vector2(neck_len * (0.35 if long_neck else 0.7) + hr * 0.5, -neck_len * (0.95 if long_neck else 0.6) + bob)
-	if not standing:
-		return
-	if neck_len > 2.0:
-		_line(ci, [sh, (sh + hpos) * 0.5 + Vector2(0, -neck_len * 0.08), hpos], col, maxf(5.0, hr * (0.55 if long_neck else 0.8)))
-	if d.get("tiny_arms", false):
-		_line(ci, [Vector2(b.x * 0.42, b.y * 0.05), Vector2(b.x * 0.52, b.y * 0.18), Vector2(b.x * 0.58, b.y * 0.12)], dark, 4.0 * s)
-	var bite := 0.0
-	if f.swing > 0.0:
-		bite = sin((1.0 - f.swing / maxf(0.01, f._swing_time())) * PI) * 0.7
-	_beast_head_at(f, ci, d, hpos, hr, col, bite)
+	BeastArt.draw(f, canvas if canvas != null else f)
 
 
 ## Knocked out (here, or on the host when this is a friend's copy)?
@@ -332,88 +299,125 @@ static func wing_flap(f) -> float:
 	return 1.1 if _knocked_out(f) else sin(f.t * 10.0) * 0.6
 
 
-static func _beast_head_at(f, ci: CanvasItem, d: Dictionary, at: Vector2, hr: float, col: Color, bite: float) -> void:
-	# draws relative to the current (body) transform
-	_beast_head_shape(f, ci, d, at, hr, col, bite)
+# ------------------------------------------------------------------ limbs
+## Which part of fighter `f` (head, torso, uarm_f, larm_f, thigh_b, shin_f...;
+## a beast's: its legs, neck, tail, jaw...: BeastParts) is at `p`, or nearest it: standing (where it's
+## drawn), as a ragdoll, or a friend's copy over Wi-Fi.
+static func hit_limb(f, p: Vector2) -> String:
+	var segs := limb_segs(f)
+	var best := "torso"
+	var bd := INF
+	for k in segs:
+		var e: Array = segs[k]
+		var q := Geometry2D.get_closest_point_to_segment(p, e[0], e[1])
+		# (the front arm and leg are drawn on top: they win a near tie)
+		var d := q.distance_to(p) - float(e[2]) + (1.5 if String(k).ends_with("_b") else 0.0) + (2.0 if k == "torso" else 0.0)
+		if d < bd:
+			bd = d
+			best = k
+	return best
 
 
-static func _beast_head(f, ci: CanvasItem, d: Dictionary, hr: float, col: Color, bite: float) -> void:
-	_beast_head_shape(f, ci, d, Vector2.ZERO, hr, col, bite)
-
-
-static func _beast_head_shape(f, ci: CanvasItem, d: Dictionary, at: Vector2, hr: float, col: Color, bite: float) -> void:
+## Each part of `f` as a fat line: name -> [joint end, far end, half width].
+## (The joint end is where it hangs from: the shoulder for an upper arm, the
+## elbow for a forearm, the neck for the head.)
+static func limb_segs(f) -> Dictionary:
+	if f.beast:
+		return BeastParts.limb_segs(f)   # (legs, wings, neck, tail, jaw, trunk...)
+	var out := {}
 	var s: float = f.size
-	var mood: String = f.face()
-	var dark := col.darkened(0.3)
-	if d.get("frill", false):
-		ci.draw_colored_polygon(Art.ellipse(at + Vector2(-hr * 0.5, -hr * 0.2), hr * 0.75, hr * 1.0, 20), col.darkened(0.12))
-		for i in 5:
-			var a := -PI * 0.9 + i * 0.32
-			ci.draw_circle(at + Vector2(-hr * 0.5, -hr * 0.2) + Vector2.from_angle(a) * hr * 0.9, hr * 0.12, Color("f5f5dc"), true, -1.0, true)
-	if d.get("trunk", false):
-		_line(ci, [at + Vector2(hr * 0.6, hr * 0.1), at + Vector2(hr * 0.95, hr * 0.7), at + Vector2(hr * 0.85, hr * 1.3)], col, hr * 0.28)
-	# jaw (opens when biting)
-	var jaw := PackedVector2Array([at + Vector2(-hr * 0.2, hr * 0.15), at + Vector2(hr * 1.2, hr * 0.15).rotated(0.0), at + Vector2(-hr * 0.1, hr * 0.5)])
-	if bite > 0.01:
-		var pivot := at + Vector2(-hr * 0.2, hr * 0.15)
-		for i in jaw.size():
-			jaw[i] = pivot + (jaw[i] - pivot).rotated(bite)
-	ci.draw_colored_polygon(jaw, dark)
-	var head := Art.ellipse(at + Vector2(hr * 0.3, -hr * 0.1), hr * 0.95, hr * 0.62, 22)
-	ci.draw_colored_polygon(head, col)
-	ci.draw_polyline(Art.closed(head), col.darkened(0.45), 2.0, true)
-	if bite > 0.15 and String(d.get("attack", "")) == "bite":
-		for i in 4:
-			var x := lerpf(hr * 0.1, hr * 1.1, i / 3.0)
-			ci.draw_colored_polygon(PackedVector2Array([at + Vector2(x - 3 * s, hr * 0.3), at + Vector2(x + 3 * s, hr * 0.3), at + Vector2(x, hr * 0.45)]), Color.WHITE)
-	# eye
-	var eye := at + Vector2(hr * 0.35, -hr * 0.3)
-	if mood == "ko":
-		ci.draw_line(eye + Vector2(-3, -3) * s, eye + Vector2(3, 3) * s, INK, 2.0, true)
-		ci.draw_line(eye + Vector2(-3, 3) * s, eye + Vector2(3, -3) * s, INK, 2.0, true)
-	else:
-		ci.draw_circle(eye, maxf(2.5, hr * 0.16), Color.WHITE, true, -1.0, true)
-		ci.draw_circle(eye + Vector2(hr * 0.04, 0), maxf(1.6, hr * 0.09), INK, true, -1.0, true)
-		if mood == "angry":
-			ci.draw_line(eye + Vector2(-hr * 0.2, -hr * 0.22), eye + Vector2(hr * 0.2, -hr * 0.1), INK, 2.0, true)
-		elif mood == "zapped" or mood == "scared" or mood == "frozen":
-			ci.draw_arc(eye, maxf(3.5, hr * 0.22), 0, TAU, 12, INK, 1.4, true)
-	# extras
-	if d.get("horns", false):
-		for sx in [0.0, 0.3]:
-			ci.draw_colored_polygon(PackedVector2Array([at + Vector2(hr * sx - 3, -hr * 0.6), at + Vector2(hr * sx + 3, -hr * 0.6), at + Vector2(hr * (sx + 0.4), -hr * 1.3)]), Color("f5f5dc"))
-	if d.get("frill", false):
-		ci.draw_colored_polygon(PackedVector2Array([at + Vector2(hr * 0.9, -hr * 0.2), at + Vector2(hr * 1.05, -hr * 0.05), at + Vector2(hr * 1.5, -hr * 0.35)]), Color("f5f5dc"))
-		for sx in [0.1, 0.45]:
-			ci.draw_colored_polygon(PackedVector2Array([at + Vector2(hr * sx - 3, -hr * 0.6), at + Vector2(hr * sx + 3, -hr * 0.6), at + Vector2(hr * (sx + 0.7), -hr * 1.35)]), Color("f5f5dc"))
-	if d.get("comb", false):
-		for i in 3:
-			ci.draw_circle(at + Vector2(hr * (0.1 + i * 0.25), -hr * 0.75), hr * 0.22, Color("e74c3c"), true, -1.0, true)
-		ci.draw_colored_polygon(PackedVector2Array([at + Vector2(hr * 1.1, -hr * 0.2), at + Vector2(hr * 1.7, 0), at + Vector2(hr * 1.1, hr * 0.15)]), Color("f1c40f"))
-	match String(d.get("ears", "")):
-		"flop":
-			ci.draw_colored_polygon(Art.ellipse(at + Vector2(-hr * 0.2, -hr * 0.3), hr * 0.25, hr * 0.5, 12, 0.3), dark)
-		"point":
-			ci.draw_colored_polygon(PackedVector2Array([at + Vector2(-hr * 0.3, -hr * 0.5), at + Vector2(hr * 0.1, -hr * 0.55), at + Vector2(-hr * 0.15, -hr * 1.1)]), dark)
-		"round":
-			ci.draw_circle(at + Vector2(-hr * 0.2, -hr * 0.7), hr * 0.25, dark, true, -1.0, true)
-	if d.get("trunk", false):
-		ci.draw_colored_polygon(Art.ellipse(at + Vector2(-hr * 0.4, 0), hr * 0.55, hr * 0.75, 18), dark)
+	var standing: bool = (f.puppet and String(f.net.get("st", "stand")) == "stand") or (not f.puppet and f.state == "stand")
+	if standing:
+		var c: Vector2 = f.center()
+		var o: Dictionary = f.pose()
+		var P := func(k: String) -> Vector2: return c + f.flipped(o[k])
+		out.head = [P.call("neck"), P.call("head"), 11.0 * s]
+		out.torso = [P.call("hip"), P.call("shoulder"), 7.0 * s]
+		for side in ["f", "b"]:
+			if not f.tricks or FighterTricks.has_limb(f, "arm_" + side):   # (🧩 popped off: not there to grab)
+				out["uarm_" + side] = [P.call("shoulder"), P.call("elbow_" + side), 4.5 * s]
+				out["larm_" + side] = [P.call("elbow_" + side), P.call("hand_" + side), 4.5 * s]
+			if not f.tricks or FighterTricks.has_limb(f, "leg_" + side):
+				out["thigh_" + side] = [P.call("hip"), P.call("knee_" + side), 5.0 * s]
+				out["shin_" + side] = [P.call("knee_" + side), P.call("foot_" + side), 5.0 * s]
+		return out
+	var parts := _rag_parts(f)
+	for k in parts:
+		var e: Array = parts[k]
+		var at: Vector2 = e[0]
+		var rot := float(e[1])
+		var half := float(e[2])
+		match String(k):
+			"head":
+				var r := 11.0 * s
+				out.head = [at + Vector2(0, r * 0.6).rotated(rot), at, r]
+			"torso":
+				out.torso = [at + Vector2(0, half).rotated(rot), at - Vector2(0, half).rotated(rot), 7.0 * s]
+			_:
+				out[k] = [at - Vector2(0, half).rotated(rot), at + Vector2(0, half).rotated(rot), (5.0 if String(k).begins_with("thigh") or String(k).begins_with("shin") else 4.5) * s]
+	return out
 
 
-static func _tail(ci: CanvasItem, d: Dictionary, tl: float, b: Vector2, col: Color, as_part: bool, tm := 0.0, moving := 0.0) -> void:
-	if tl < 2.0:
+## Shows which part of `f` the tool would take (the hover): the part lit up,
+## and a dot on the joint it turns at. `zoom` keeps the lines the same on screen.
+static func draw_hover(ci: CanvasItem, f, part: String, zoom: float) -> void:
+	var segs := limb_segs(f)
+	if not segs.has(part):
 		return
-	var base := Vector2(-b.x * 0.45, -b.y * 0.05) if not as_part else Vector2(tl * 0.45, 0)
-	var sway := sin(tm * 6.0) * 0.12 * (0.3 + moving)
-	var dir := Vector2(-1, -0.12).normalized().rotated(sway)
-	var tip := base + dir * tl
-	var nrm := dir.orthogonal() * maxf(3.0, b.y * 0.22)
-	ci.draw_colored_polygon(PackedVector2Array([base + nrm, tip, base - nrm]), col.darkened(0.08))
-	if d.get("plates", false):
-		for k in [0.75, 0.9]:
-			var sp := base.lerp(tip, k)
-			ci.draw_line(sp, sp + Vector2(-4, -14), Color("f5f5dc"), 3.0, true)
+	var e: Array = segs[part]
+	var a: Vector2 = e[0]
+	var b: Vector2 = e[1]
+	var w := float(e[2])
+	var inv := 1.0 / maxf(0.3, zoom)
+	var glow := Color(1.0, 0.92, 0.45, 0.35)
+	var edge := Color(1.0, 0.88, 0.3, 0.95)
+	if a.distance_to(b) < 1.0 or part == "head" and not f.beast:
+		ci.draw_circle(b, w + 3.0 * inv, glow, true, -1.0, true)
+		ci.draw_arc(b, w + 3.0 * inv, 0, TAU, 28, edge, 2.5 * inv, true)
+	else:
+		var n := (b - a).normalized().orthogonal() * (w + 3.0 * inv)
+		var poly := PackedVector2Array([a + n, b + n, b - n, a - n])
+		ci.draw_colored_polygon(poly, glow)
+		ci.draw_polyline(PackedVector2Array([a + n, b + n]), edge, 2.5 * inv, true)
+		ci.draw_polyline(PackedVector2Array([a - n, b - n]), edge, 2.5 * inv, true)
+		ci.draw_arc(b, w + 3.0 * inv, (b - a).angle() - PI * 0.5, (b - a).angle() + PI * 0.5, 10, edge, 2.5 * inv, true)
+	if part != "torso":
+		ci.draw_circle(a, 5.0 * inv, Color(1, 1, 1, 0.95), true, -1.0, true)
+		ci.draw_circle(a, 3.0 * inv, Color("ff9f1a"), true, -1.0, true)
+
+
+## 📌 Nail heads through nailed limbs (on a friend's copy too: from the snapshot).
+static func _nails(f) -> void:
+	var ci: CanvasItem = canvas if canvas != null else f
+	if canvas != null:
+		return
+	var spots: Array = []
+	if f.puppet:
+		var mask := int(f.net.get("nails", 0))
+		if mask == 0:
+			return
+		var parts := _rag_parts(f)
+		for i in NAIL_PARTS.size():
+			if mask & (1 << i) and parts.has(NAIL_PARTS[i]):
+				var e: Array = parts[NAIL_PARTS[i]]
+				var k := String(NAIL_PARTS[i])
+				var local := Vector2(0.0, float(e[2]) * 0.7) if k.begins_with("larm_") or k.begins_with("shin_") else Vector2.ZERO
+				spots.append((e[0] as Vector2) + local.rotated(float(e[1])))
+	else:
+		for n in f.nails:
+			var p = f.parts.get(String(n.part))
+			if p and is_instance_valid(p):
+				spots.append(p.to_global(FighterRig.nail_spot(p)))
+	for sp: Vector2 in spots:
+		ci.draw_circle(sp, 5.5, INK, true, -1.0, true)
+		ci.draw_circle(sp, 4.2, Color("c8ccd2"), true, -1.0, true)
+		ci.draw_circle(sp + Vector2(-1.3, -1.3), 1.6, Color(1, 1, 1, 0.9), true, -1.0, true)
+
+
+## The parts a nail can go through, in the order of the bits a snapshot sends
+## them as (NetCommon: a fighter's nails).
+const NAIL_PARTS := ["head", "torso", "uarm_b", "larm_b", "thigh_b", "shin_b", "thigh_f", "shin_f", "uarm_f", "larm_f", "tail",
+	"jaw", "neck1", "neck2", "neck3", "tail2", "trunk1", "trunk2", "wing_f", "wing_b"]   # (a beast's too: BeastParts)
 
 
 # ------------------------------------------------------------------ status
@@ -421,6 +425,8 @@ static func _status(f) -> void:
 	var ci: CanvasItem = canvas if canvas != null else f
 	var c: Vector2 = f.center()
 	var top := c + Vector2(0, -f.half_size().y - 14.0)
+	if canvas == null and f._charm_on:
+		top = FighterCharm.warp(f, top)   # (hopping along with a cheer: clear of a hat)
 	var st: String = f.net.get("st", "stand") if f.puppet else f.state
 	var hp_ratio: float = float(f.net.get("hp", 1.0)) if f.puppet else f.hp / maxf(1.0, f.max_hp)
 	var tm: float = f.t

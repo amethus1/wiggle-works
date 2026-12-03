@@ -662,6 +662,47 @@ def _snap(rng):
     return x
 
 
+@sfx("snip")
+def _snip(rng):
+    """✂️ The Eraser snips a rope: a quick shear of the blades, then a bright click."""
+    x = buf(0.22)
+    n = ns(0.045)
+    shear = mul(norm(svf(noise(n, rng), ramp(n, 3500, 7000, "exp"), 2.0, "bp")), env(n, [(0, 0), (0.03, 1), (0.045, 0)]))
+    click = mul(norm(highpass(noise(ns(0.008), rng), 2500)), decay(ns(0.008), 0.002, 0.0003))
+    mix(x, shear, 0.0, 0.6)
+    mix(x, click, 0.042, 1.0)
+    mix(x, partials_tone(2400, 0.06, [(1, 0.5, 0.015), (1.5, 0.25, 0.01)], attack=0.0005), 0.043, 0.5)
+    mix(x, ping(midi(100), 0.04), 0.044, 0.35)        # E7
+    return x
+
+
+@sfx("wand")
+def _wand(rng):
+    """🪄 The Magic Wand's swirl: airy and wobbling round, with sparkles."""
+    n = ns(0.5)
+    fc = [900 + 700 * sin(TAU * 5.5 * i / SR) + 1200 * i / n for i in range(n)]
+    air = norm(svf(noise(n, rng), fc, 2.2, "bp"))
+    air = mul(air, env(n, [(0, 0), (0.12, 0.8), (0.35, 0.6), (0.5, 0)]))
+    x = buf(0.55)
+    mix(x, air, 0.0, 0.7)
+    sparkles(x, rng, 0.05, 0.4, 5, 2600, 4200, 0.12, tau=0.04)
+    return x
+
+
+@sfx("wand_blast")
+def _wand_blast(rng):
+    """🪄 The wand blasts everything away: a big gust and a magic chime."""
+    x = buf(0.8)
+    n = ns(0.6)
+    fc = env(n, [(0, 2600), (0.15, 900), (0.6, 250)])
+    gust = mul(norm(svf(noise(n, rng), fc, 1.2, "bp")), env(n, [(0, 0), (0.02, 1), (0.6, 0)]))
+    mix(x, gust, 0.0, 0.8)
+    mix(x, thump(0.2, 220, 70, 0.06, 0.04), 0.0, 0.5)
+    for k, m in enumerate((84, 88, 91)):                # C6 E6 G6
+        mix(x, bell(midi(m), 0.4, tau=0.12, bright=0.5), 0.04 + 0.05 * k, 0.3)
+    return x
+
+
 @sfx("paint")
 def _paint(rng):
     n = ns(0.28)
@@ -954,6 +995,20 @@ def _cannon(rng):
     return lowpass(sat(x, 1.4), 3500)
 
 
+@sfx("rubber")
+def _rubber(rng):
+    # 🧩 a limb stretched like rubber: a creaky squeak sliding up, wobbling
+    n = ns(0.42)
+    f = [0.0] * n
+    for i in range(n):
+        t = i / SR
+        f[i] = 240 * (1 + 0.9 * t / 0.42) * (1 + 0.05 * sin(TAU * 29 * t))
+    squeak = mul(osc(f, n, "cute"), env(n, [(0, 0), (0.04, 0.8), (0.3, 1), (0.42, 0)]))
+    creak = norm(svf(noise(n, rng), ramp(n, 700, 1500, "exp"), 6.0, "bp"))
+    creak = mul(creak, env(n, [(0, 0), (0.05, 0.6), (0.42, 0)]))
+    return lowpass(add((squeak, 0.7), (creak, 0.25)), 3200)
+
+
 @sfx("pop")
 def _pop(rng):
     x = buf(0.25)
@@ -1135,6 +1190,317 @@ def _dizzy(rng):
     x = osc(f, n, "cute")
     trem = [0.8 + 0.2 * sin(TAU * 3.25 * i / SR) for i in range(n)]
     return mul(mul(x, trem), env(n, [(0, 0), (0.03, 1), (0.8, 0.8), (1.05, 0)]))
+
+
+# ---- 🎛️ the contraption kit (ToyKit): sensors, pistons, the Circus Cannon
+@sfx("beep")
+def _beep(rng):
+    # a sensor set off: two quick bright blips, beep-beep
+    x = buf(0.24)
+    for t0, f in ((0.0, 1320), (0.11, 1760)):
+        mix(x, mul(osc([f] * ns(0.08), ns(0.08), "tri"), env(ns(0.08), [(0, 0), (0.004, 1), (0.06, 0.7), (0.08, 0)])), t0, 0.7)
+    return lowpass(x, 5000)
+
+
+@sfx("remote")
+def _remote(rng):
+    # a radio chirp: a wobbly little sweep up
+    n = ns(0.22)
+    f = ramp(n, 900, 2100, "exp")
+    x = mul(osc(f, n, "sine", 0.06, 38), env(n, [(0, 0), (0.01, 1), (0.16, 0.6), (0.22, 0)]))
+    return lowpass(x, 4200)
+
+
+@sfx("gulp")
+def _gulp(rng):
+    # gobbled up: a cartoon GULP, low and boingy
+    n = ns(0.35)
+    f = fpath(n, [(0, 420), (0.12, 160), (0.35, 120)])
+    x = mul(osc(f, n, "cute"), env(n, [(0, 0), (0.01, 1), (0.2, 0.5), (0.35, 0)]))
+    return add((lowpass(x, 1800), 1.0), (thump(0.12, 260, 90, 0.04, 0.02), 0.4))
+
+
+@sfx("cc_boom")
+def _cc_boom(rng):
+    # the Circus Cannon: a big round friendly BOOM with a slide-whistle "wheee" after it
+    n = ns(1.2)
+    low = thump(0.8, 120, 40, 0.2, 0.05)
+    pomf = mul(norm(svf(noise(ns(0.4), rng), 260, 0.9, "bp")), decay(ns(0.4), 0.09, 0.002))
+    x = buf(1.2)
+    mix(x, low, 0.0, 0.9)
+    mix(x, pomf, 0.0, 0.5)
+    wh = mul(osc(ramp(ns(0.7), 500, 1500, "exp"), ns(0.7), "sine", 0.02, 6.0),
+             env(ns(0.7), [(0, 0), (0.08, 0.7), (0.5, 0.5), (0.7, 0)]))
+    mix(x, wh, 0.25, 0.35)
+    return lowpass(sat(x, 1.3), 3800)
+
+
+@sfx("piston")
+def _piston(rng):
+    # a pneumatic pssh-THUNK
+    x = buf(0.32)
+    hiss = mul(norm(svf(noise(ns(0.18), rng), 3000, 0.9, "bp")), env(ns(0.18), [(0, 0), (0.01, 0.6), (0.18, 0)]))
+    mix(x, hiss, 0.0, 0.45)
+    mix(x, thump(0.12, 300, 120, 0.03, 0.015), 0.09, 0.8)
+    mix(x, partials_tone(700, 0.12, [(1, 0.3, 0.03), (2.7, 0.15, 0.015)]), 0.09, 0.6)
+    return lowpass(x, 5000)
+
+
+@sfx("plop")
+def _plop(rng):
+    # a dispenser drops one out: plop!
+    n = ns(0.2)
+    f = fpath(n, [(0, 260), (0.05, 820), (0.2, 700)])
+    x = mul(osc(f, n, "sine"), env(n, [(0, 0), (0.005, 1), (0.08, 0.4), (0.2, 0)]))
+    return add((x, 0.9), (thump(0.08, 200, 100, 0.02, 0.01), 0.4))
+
+
+@sfx("clunk")
+def _clunk(rng):
+    # a decoupler letting go: a metal CLUNK and a spring
+    x = buf(0.4)
+    mix(x, partials_tone(380, 0.3, [(1, 0.8, 0.08), (2.4, 0.4, 0.05), (4.1, 0.2, 0.03)]), 0.0, 0.8)
+    mix(x, thump(0.12, 220, 80, 0.03, 0.015), 0.0, 0.6)
+    n = ns(0.25)
+    sp = mul(osc([240 * (1 + 0.3 * sin(TAU * 22 * i / SR)) for i in range(n)], n, "tri"), decay(n, 0.08))
+    mix(x, sp, 0.05, 0.25)
+    return lowpass(x, 4500)
+
+
+@sfx("grow")
+def _grow(rng):
+    # through the gate: a sparkly sweep up
+    n = ns(0.55)
+    f = ramp(n, 300, 1200, "exp")
+    x = mul(osc(f, n, "cute", 0.04, 12), env(n, [(0, 0), (0.04, 0.8), (0.45, 0.7), (0.55, 0)]))
+    sparkles(x, rng, 0.25, 0.5, 4, 2200, 3200, 0.12)
+    return lowpass(x, 4500)
+
+
+@sfx("shrink")
+def _shrink(rng):
+    # ...and down again, smaller and squeakier
+    n = ns(0.5)
+    f = ramp(n, 1300, 380, "exp")
+    x = mul(osc(f, n, "cute", 0.05, 14), env(n, [(0, 0), (0.03, 0.8), (0.4, 0.6), (0.5, 0)]))
+    sparkles(x, rng, 0.05, 0.25, 3, 2600, 3600, 0.1)
+    return lowpass(x, 4500)
+
+# ---- 🎪 World toys (game/setpiece_kinds.gd)
+@sfx("piano")
+def _piano(rng):
+    # a floor-piano key: a soft, bright C5 (higher keys play it faster: Sfx pitch)
+    f = midi(72)
+    x = partials_tone(f, 1.1, [(1, 1.0, 0.5), (2, 0.45, 0.3), (3, 0.18, 0.18), (4, 0.08, 0.1), (5.02, 0.04, 0.06)],
+                      attack=0.003)
+    n = ns(0.03)
+    mix(x, mul(norm(svf(noise(n, rng), 3000, 1.0, "bp")), decay(n, 0.006, 0.0005)), 0.0, 0.08)
+    return lowpass(x, 6000)
+
+
+@sfx("crank")
+def _crank(rng):
+    # winding a jack-in-the-box: tick-tick-tick and a little music-box tune
+    x = buf(1.25)
+    for i in range(9):
+        mix(x, mul(norm(svf(noise(ns(0.02), rng), 3200, 2.0, "bp")), decay(ns(0.02), 0.004, 0.0005)), i * 0.13, 0.25)
+    for i, m in enumerate([72, 76, 79, 76, 72, 74, 77, 79]):
+        mix(x, bell(midi(m + 12), 0.35, 0.18, 0.6), i * 0.15, 0.4)
+    return lowpass(x, 7000)
+
+
+@sfx("jack_pop")
+def _jack_pop(rng):
+    # POP! goes the clown: a pop, a big spring and a "wheee"
+    x = buf(0.9)
+    mix(x, thump(0.12, 500, 120, 0.04, 0.01), 0.0, 0.7)
+    n = ns(0.6)
+    f = [260 * (1 + 0.9 * (1 - exp(-(i / SR) / 0.03))) * (1 + 0.2 * sin(TAU * 13 * i / SR) * exp(-(i / SR) / 0.25))
+         for i in range(n)]
+    mix(x, mul(osc(f, n, "cute"), decay(n, 0.22, 0.003)), 0.02, 0.7)
+    mix(x, blip(0.45, [(0, 500), (0.2, 1100), (0.45, 900)], "cute", 0.05, 9), 0.25, 0.35)
+    return lowpass(x, 6000)
+
+
+@sfx("geyser")
+def _geyser(rng):
+    # the whale's spout: a deep whoosh of water rushing up, then droplets
+    n = ns(1.4)
+    w = noise(n, rng)
+    fc = env(n, [(0, 300), (0.15, 1800), (0.9, 1200), (1.4, 600)])
+    x = mul(svf(w, 1000, 0.8, "bp"), env(n, [(0, 0), (0.08, 1), (0.8, 0.7), (1.4, 0)]))
+    x = mul(add((x, 1.0), (lowpass(w, 500), 0.6)), env(n, [(0, 0), (0.05, 1), (1.4, 0)]))
+    x = norm(x)
+    mix(x, thump(0.3, 140, 60, 0.12, 0.05), 0.0, 0.5)
+    for _ in range(10):
+        mix(x, drip(rng.uniform(900, 1800)), rng.uniform(0.6, 1.3), 0.15)
+    return lowpass(x, 5000)
+
+
+@sfx("drawbridge")
+def _drawbridge(rng):
+    # chains rattling and a creaky wooden bridge going up or down
+    x = buf(1.6)
+    for i in range(22):
+        mix(x, partials_tone(rng.uniform(1600, 2600), 0.06, [(1, 1.0, 0.02), (2.7, 0.4, 0.01)], attack=0.001),
+            i * 0.065 + rng.uniform(0, 0.02), 0.25)
+    n = ns(1.4)
+    creak = mul(osc(fpath(n, [(0, 160), (0.7, 190), (1.4, 150)]), n, "reed", 0.08, 23),
+                env(n, [(0, 0), (0.2, 0.6), (1.2, 0.5), (1.4, 0)]))
+    mix(x, lowpass(creak, 1200), 0.05, 0.5)
+    mix(x, thump(0.2, 120, 60, 0.07, 0.03), 1.4, 0.5)
+    return lowpass(x, 6000)
+
+
+@sfx("catapult")
+def _catapult(rng):
+    # THWUMP of the arm hitting its stop, and a whoosh away
+    x = buf(0.8)
+    mix(x, thump(0.3, 160, 55, 0.09, 0.03), 0.0, 0.9)
+    mix(x, mul(norm(svf(noise(ns(0.05), rng), 900, 1.0, "bp")), decay(ns(0.05), 0.015)), 0.0, 0.5)
+    n = ns(0.6)
+    wh = mul(svf(noise(n, rng), 700, 1.2, "bp"), env(n, [(0, 0), (0.15, 1), (0.6, 0)]))
+    mix(x, norm(wh), 0.08, 0.35)
+    return lowpass(x, 5000)
+
+
+@sfx("crane")
+def _crane(rng):
+    # the magnet crane rolling along its rail: a motor whirring up and settling
+    n = ns(1.2)
+    f = env(n, [(0, 70), (0.3, 120), (1.0, 115), (1.2, 90)])
+    x = mul(osc(f, n, "reed", 0.01, 30), env(n, [(0, 0), (0.15, 0.8), (1.0, 0.7), (1.2, 0)]))
+    x = add((lowpass(x, 900), 1.0), (mul(svf(noise(n, rng), 2400, 2.0, "bp"), env(n, [(0, 0), (0.3, 0.15), (1.2, 0)])), 1.0))
+    return x
+
+
+@sfx("press")
+def _press(rng):
+    # the crusher slamming down: hiss, KA-CHUNK, and a spring back
+    x = buf(0.9)
+    n = ns(0.18)
+    mix(x, mul(norm(highpass(noise(n, rng), 2000)), env(n, [(0, 0), (0.1, 0.5), (0.18, 0)])), 0.0, 0.4)
+    mix(x, thump(0.35, 180, 45, 0.12, 0.02), 0.15, 1.0)
+    mix(x, partials_tone(240, 0.4, [(1, 0.6, 0.1), (2.6, 0.4, 0.06), (4.3, 0.2, 0.04)]), 0.15, 0.6)
+    mix(x, mul(norm(svf(noise(ns(0.06), rng), 600, 1.0, "bp")), decay(ns(0.06), 0.02)), 0.15, 0.6)
+    return lowpass(sat(x, 1.3), 5000)
+
+
+@sfx("egg_crack")
+def _egg_crack(rng):
+    # an egg cracking open: crick... crick-CRACK
+    x = buf(0.6)
+    for t, a in [(0.0, 0.5), (0.18, 0.6), (0.3, 1.0), (0.33, 0.7)]:
+        g = mul(norm(svf(noise(ns(0.03), rng), rng.uniform(2500, 3800), 2.5, "bp")), decay(ns(0.03), 0.006, 0.0005))
+        mix(x, g, t, a)
+    mix(x, ping(1700, 0.03), 0.3, 0.3)
+    return lowpass(x, 8000)
+
+
+@sfx("cheep")
+def _cheep(rng):
+    # a baby dino's first "cheep-cheep!"
+    x = buf(0.5)
+    mix(x, blip(0.13, [(0, 1400), (0.05, 2100), (0.13, 1700)], "cute", 0.04, 20), 0.0, 0.8)
+    mix(x, blip(0.15, [(0, 1500), (0.06, 2300), (0.15, 1800)], "cute", 0.04, 20), 0.2, 0.8)
+    return lowpass(x, 7000)
+
+
+@sfx("gumball")
+def _gumball(rng):
+    # the gumball machine: a crank, a clunk and a ball rattling down the chute
+    x = buf(0.9)
+    for i in range(3):
+        mix(x, mul(norm(svf(noise(ns(0.02), rng), 2800, 2.0, "bp")), decay(ns(0.02), 0.005, 0.0005)), i * 0.08, 0.35)
+    mix(x, partials_tone(330, 0.2, [(1, 0.8, 0.05), (2.3, 0.3, 0.03)]), 0.26, 0.6)
+    for i in range(6):
+        mix(x, ping(900 + i * 90, 0.02), 0.36 + i * 0.07, 0.35 - i * 0.04)
+    mix(x, bell(1318.5, 0.4, 0.2), 0.75, 0.25)
+    return lowpass(x, 7000)
+
+
+@sfx("gloop")
+def _gloop(rng):
+    # sinking into tar: a thick, slow "glorp"
+    n = ns(0.45)
+    f = fpath(n, [(0, 110), (0.12, 260), (0.3, 180), (0.45, 140)])
+    x = mul(osc(f, n, "soft"), env(n, [(0, 0), (0.05, 1), (0.25, 0.6), (0.45, 0)]))
+    x = lowpass(x, 700)
+    mix(x, drip(300, 0.05, 1.6, 0.15), 0.2, 0.4)
+    return x
+
+
+@sfx("radar")
+def _radar(rng):
+    # the speed-trap sign: a quick double beep
+    x = buf(0.32)
+    for t in (0.0, 0.13):
+        n = ns(0.09)
+        mix(x, mul(osc([1760.0] * n, n, "tri"), env(n, [(0, 0), (0.005, 1), (0.08, 0.8), (0.09, 0)])), t, 0.5)
+    return lowpass(x, 6000)
+
+
+# ---- 🏆 mini-games (goals, hoops, race flags, bowling pins)
+@sfx("cheer")
+def _cheer(rng):
+    # a little crowd of kids going "yaaay!" with claps and sparkles
+    x = buf(1.15)
+    for i in range(7):
+        f0 = rng.uniform(380.0, 720.0)
+        t0 = rng.uniform(0.0, 0.09)
+        dur = rng.uniform(0.8, 0.98)
+        n = ns(dur)
+        f = fpath(n, [(0, f0 * 0.8), (0.1, f0 * 1.25), (0.45, f0 * 1.32), (dur, f0 * 1.1)])
+        v = osc(f, n, "reed" if i % 2 else "cute", rng.uniform(0.03, 0.05), rng.uniform(5.5, 7.5), vib_delay=0.15)
+        v = add((v, 0.6), (norm(svf(v, rng.uniform(900.0, 1300.0), 2.0, "bp")), 0.5))
+        v = mul(v, env(n, [(0, 0), (0.06, 1), (dur * 0.6, 0.8), (dur, 0)]))
+        mix(x, lowpass(v, 3200), t0, 0.22)
+    for _ in range(14):                                     # clap clap clap
+        n = ns(0.05)
+        c = norm(mul(svf(noise(n, rng), rng.uniform(1200.0, 1900.0), 1.3, "bp"), decay(n, 0.01, 0.0008)))
+        mix(x, c, rng.uniform(0.08, 0.95), rng.uniform(0.25, 0.4))
+    sparkles(x, rng, 0.15, 0.85, 6, 2200, 3400, 0.1, tau=0.05)
+    return x
+
+
+@sfx("buzzer")
+def _buzzer(rng):
+    # a friendly stadium horn: "BWAAAMP!" (a happy major third, not a mean buzz)
+    x = buf(0.75)
+    n = ns(0.62)
+    art = env(n, [(0, 0), (0.02, 1), (0.48, 0.9), (0.62, 0)])
+    for hz, a in ((233.0, 0.6), (293.7, 0.5), (466.0, 0.18)):
+        f = fpath(n, [(0, hz * 0.94), (0.05, hz), (0.62, hz * 1.01)])
+        mix(x, mul(osc(f, n, "reed", 0.006, 6.0), art), 0.0, a)
+    return lowpass(sat(x, 1.4), 2800)
+
+
+@sfx("swish")
+def _swish(rng):
+    # nothing but net: a soft airy "shhwip" falling down
+    n = ns(0.36)
+    fc = env(n, [(0, 5200), (0.12, 3000), (0.36, 1600)])
+    x = norm(svf(noise(n, rng), fc, 1.6, "bp"))
+    x = mul(x, env(n, [(0, 0), (0.03, 1), (0.1, 0.7), (0.36, 0)]))
+    tick = norm(svf(noise(ns(0.04), rng), 3400, 2.0, "bp"))
+    mix(x, mul(tick, decay(ns(0.04), 0.008, 0.001)), 0.13, 0.4)
+    return x
+
+
+@sfx("pin_clatter")
+def _pin_clatter(rng):
+    # the ball hits the pins: a bonk, then wooden pins tocking and rattling down
+    x = buf(0.85)
+    mix(x, thump(0.15, 180, 90, 0.04, 0.02), 0.0, 0.7)
+    for i in range(12):
+        t = 0.01 + (i / 11.0) ** 1.5 * 0.6 + rng.uniform(0.0, 0.03)
+        f = rng.uniform(520.0, 1100.0)
+        tock = partials_tone(f, 0.16, [(1, 1.0, 0.035), (2.8, 0.45, 0.018), (5.3, 0.15, 0.008)], attack=0.0008)
+        mix(x, tock, t, 0.55 * (1.0 - 0.5 * i / 11.0))
+    n = ns(0.5)
+    rattle = mul(norm(svf(noise(n, rng), 1500, 1.0, "bp")), env(n, [(0, 0), (0.02, 1), (0.15, 0.4), (0.5, 0)]))
+    mix(x, rattle, 0.02, 0.15)
+    return lowpass(x, 6000)
 
 
 # ===================================================== combat sound effects
@@ -2545,7 +2911,8 @@ def loop_points(path):
 SFX_MAX_SEC = {"boom": 1.6, "mega_boom": 2.3, "firework_burst": 1.7, "party": 1.6,
                "wind": 2.5, "rain": 2.5, "rumble": 2.5,
                "roar": 1.7, "nuke": 4.2, "whistle": 1.4, "plane": 2.7, "alarm": 1.7,
-               "victory": 2.1, "battle_start": 2.1, "defeat": 2.4, "gun_mg": 0.1}
+               "victory": 2.1, "battle_start": 2.1, "defeat": 2.4, "gun_mg": 0.1,
+               "crank": 1.4, "geyser": 1.6, "drawbridge": 1.8}   # (🎪 world toys)
 
 
 def _read(path):

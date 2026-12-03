@@ -200,8 +200,12 @@ func _on_packet(id: int, pkt: PackedByteArray) -> void:
 				var c: Dictionary = d.c
 				if not cmd_ok(c):
 					return
-				if String(c.cmd) in ["world", "clear", "undo"] and not game.world.allow_world_actions:
+				if String(c.cmd) in ["world", "clear", "undo", "rematch", "idea", "world_toys"] and not game.world.allow_world_actions:
 					return
+				if String(c.cmd) == "sp" and not NetCommon.allow(friends[id], "sp", 6.0, 10.0):
+					return      # 🎪 clicking a world toy (its own caps keep what it makes in check)
+				if String(c.cmd) == "idea" and not NetCommon.allow(friends[id], "idea", 0.3, 2.0):
+					return      # ⚡ a Play Idea swaps the whole playground
 				if String(c.cmd) in SPAWNY and not NetCommon.allow(friends[id], "spawn", 6.0, 15.0):
 					return
 				if String(c.cmd) == "magic" and not NetCommon.allow(friends[id], "magic", 0.5, 3.0):
@@ -230,13 +234,15 @@ func _on_packet(id: int, pkt: PackedByteArray) -> void:
 ## so a broken or hacked copy of the game can't crash the host.
 const CMDS := ["spawn", "grab", "drag", "release", "use", "team", "pers", "give", "drop", "revive", "fight", "platform",
 	"unplatform", "detonate", "link", "unlink", "paint", "erase", "clone", "resize", "flip", "nail", "rotate",
-	"play", "input", "magic", "gravity", "night", "pause", "speed", "world", "clear", "undo"]
+	"play", "input", "magic", "gravity", "night", "pause", "speed", "world", "clear", "undo",
+	"setting", "snip", "wand", "blueprint", "move", "erase_many", "kit", "rematch", "idea", "sp", "world_toys", "defense", "chal", "seat",
+	"dress"]
 const NUMS := {"x": 1.0e5, "y": 1.0e5, "x0": 1.0e5, "y0": 1.0e5, "x1": 1.0e5, "y1": 1.0e5, "ax": 1.0e5, "ay": 1.0e5,
 	"bx": 1.0e5, "by": 1.0e5, "uid": 2.0e9, "a": 2.0e9, "ai": 2.0e9, "b": 2.0e9, "bi": 2.0e9,
-	"s": 20.0, "d": 10.0, "v": 10.0, "move": 10.0}
-const TEXTS := ["id", "team", "pers", "kind", "style", "color"]
-const FLAGS := ["on", "whole", "jump", "special", "attack"]
-const SPAWNY := ["spawn", "clone", "platform", "link", "magic"]     # make new things: rate-limited
+	"s": 20.0, "d": 10.0, "v": 10.0, "move": 10.0, "to": 1000.0, "fly": 10.0, "rx": 1.0e4, "ry": 1.0e4}
+const TEXTS := ["id", "team", "pers", "kind", "style", "color", "k", "val", "mode"]
+const FLAGS := ["on", "whole", "jump", "special", "attack", "fire", "honk"]
+const SPAWNY := ["spawn", "clone", "platform", "link", "magic", "blueprint", "defense"]     # make new things: rate-limited
 
 
 static func cmd_ok(c: Dictionary) -> bool:
@@ -269,7 +275,7 @@ static func cmd_ok(c: Dictionary) -> bool:
 		"link":
 			return has_all.call(["ax", "ay", "bx", "by"]) and Game.LINK_TOOLS.has(String(c.get("kind", "")))
 		"input":
-			return c.has("ax") == c.has("ay")
+			return c.has("ax") == c.has("ay") and c.has("rx") == c.has("ry")
 		"paint":
 			return Color.html_is_valid(String(c.get("color", "ffffff")))
 		"resize":
@@ -278,6 +284,33 @@ static func cmd_ok(c: Dictionary) -> bool:
 			return Catalog.GRAVITIES.any(func(g): return g.id == String(c.get("id", "normal")))
 		"world":
 			return Catalog.WORLDS.any(func(w): return w.id == String(c.get("id", "meadow")))
+		"blueprint":
+			# 📦 a whole build: known toys, sensible sizes, not too many, not too big (Blueprints.validate)
+			return has_all.call(["x", "y"]) and Blueprints.validate(c.get("bp")) == ""
+		"move":
+			return Blueprints.uids_ok(c.get("uids")) and NetCommon.num_ok(c.get("dx"), 1.0e5) and NetCommon.num_ok(c.get("dy"), 1.0e5)
+		"erase_many":
+			return Blueprints.uids_ok(c.get("uids"))
+		"setting":
+			return ToyLogic.SETTINGS.has(String(c.get("k", ""))) and (ToyLogic.SETTINGS[String(c.k)] as Array).has(String(c.get("val", "")))
+		"kit":
+			return ToyKit.option_ok(String(c.get("kind", "")), String(c.get("id", "")))
+		"dress":
+			return FighterCharm.dress_ok(String(c.get("k", "")), String(c.get("id", "")))   # 🎩 a hat, a scarf or a cape
+		"snip":
+			return has_all.call(["x0", "y0", "x1", "y1"])
+		"wand":
+			return ["pull", "push", "off"].has(String(c.get("mode", "")))
+		"idea":
+			return not Scenarios.idea_def(String(c.get("id", ""))).is_empty()
+		"sp":
+			return has_all.call(["x", "y"])
+		"world_toys":
+			return c.has("on")
+		"defense":
+			return Defense.cmd_ok(c)     # 🌊 Trap Defense: buying, ▶ Go, 🔄 Try again
+		"chal":
+			return Challenges.cmd_ok(c)  # 🧩 a challenge's ▶ Go, ⏮ Try again, 🔄 Start over (the host picks which)
 	return true
 
 

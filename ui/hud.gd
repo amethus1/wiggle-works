@@ -7,6 +7,7 @@ extends CanvasLayer
 ## is pause); pop-ups do, so arrows, Tab and a gamepad work in them.
 
 var game: Game = null
+## 🎮 A gamepad's left stick (and d-pad) walking whoever you play: -1..1 (Game._pad_event).
 var pad_move := 0.0
 
 var root: Control
@@ -27,9 +28,10 @@ var cat_buttons := {}
 var grid: GridContainer
 var trap_head: PanelContainer   # "🔌 Battle Traps" over the Builds tab's traps
 var trap_grid: GridContainer    # ...and their cards
+var builds_ui: BuildsUI = null   # 🛠️ My Builds in the Builds tab, and the bars for 📦 builds
 ## The Builds that are 🔌 Battle Traps (ready-wired, with a pressure plate):
 ## they get their own heading in the Builds tab and a 🔌 badge everywhere.
-const TRAPS := ["build:trap_minefield", "build:disarm_gate", "build:ufo_abductor"]
+const TRAPS := ["build:trap_minefield", "build:disarm_gate", "build:ufo_abductor", "build:punch_trap"]
 var modal: Control = null
 var together: Together = null
 var styles: HBoxContainer
@@ -41,11 +43,19 @@ var pers_name: Label            # the mood picked, next to the team swatches
 var cat_label: Label            # the tab's name (or what the 🔍 search found)
 var search: LineEdit            # 🔍 find a toy by name, in every tab
 var _sel_sig := ""
+var pill_row: HBoxContainer     # the selected machine's setting pills (_machine_pills)
+var _pill_sig := ""
+var style_open := false         # 🎩 a fighter's Style pills are showing (hats, scarf, cape: _style_pills)
 var _sticker_queue: Array = []  # 📒 stickers waiting for the one on screen to finish (show_sticker)
+var battle: Battle2DHud = null  # ⚔️ the fight's tug-of-war bar, KO feed and 🏆 card, 📋 Play Checklist, ⚡ Play Ideas
+var play_bar: PlayBar = null    # 🎮 health, armor, weapon, ⏹ Stop and 💖 Revive while you play a fighter
+var defense: DefenseHud = null  # 🌊 Trap Defense: the wave, 🪙 coins, the flag, the 🛒 Shop (awake in a run)
+var chal: ChallengesUI = null   # 🧩 a Contraption Challenge: its goal, your tray of parts, ▶ Go (awake in one)
 var _sticker_on := false
+var world_toys_btn: Button = null   # 🎪 World toys on / off (in the 🌍 Worlds drawer)
 ## The Toy Box tabs, Wigglies first.
 const TABS := ["Wigglies", "Recent", "People", "Animals", "Dinos", "Weapons", "Armor", "Booms", "Hazards", "Platforms",
-	"Balls", "Blocks", "Machines", "Rides", "Builds"]
+	"Balls", "Blocks", "Machines", "Gadgets", "Games", "Rides", "Builds"]
 
 
 func _ready() -> void:
@@ -58,6 +68,12 @@ func _ready() -> void:
 	_build_top()
 	_build_dock()
 	_build_selbar()
+	# 🎮 the play bar: just above the tool dock's panel
+	play_bar = PlayBar.new()
+	play_bar.hud = self
+	holder.add_child(play_bar)
+	holder.move_child(play_bar, dock.get_parent().get_index())
+	root.resized.connect(func(): if play_bar.visible: play_bar.fit())
 	_build_toybox()
 	_build_worlds()
 	_build_magic()
@@ -74,6 +90,18 @@ func _ready() -> void:
 	paused_label.position = Vector2(-220, -210)
 	paused_label.visible = false
 	root.add_child(paused_label)
+	battle = Battle2DHud.new()
+	battle.hud = self
+	battle.game = game
+	root.add_child(battle)
+	defense = DefenseHud.new()
+	defense.hud = self
+	defense.game = game
+	root.add_child(defense)
+	chal = ChallengesUI.new()
+	chal.hud = self
+	chal.game = game
+	root.add_child(chal)
 	if not Settings.seen_help and not Settings.testing:
 		Settings.seen_help = true
 		Settings.save()
@@ -151,6 +179,8 @@ func _build_top() -> void:
 	_tb(g2, "slow", "🐢", "Slow motion [G]", func(): game.send({"cmd": "speed", "v": 1.0 if game.world.time_scale < 0.9 else 0.3}), 52)
 	_tb(g2, "night", "🌙", "Day / night", func(): game.send({"cmd": "night", "on": not game.world.night}), 52)
 	_tb(g2, "fight", "⚔️", "Fighting on/off: everyone stops (or starts) fighting", func(): game.send({"cmd": "fight", "on": not game.world.battle_on}), 52)
+	_tb(g2, "rematch", "⏮", "Rematch: put everything back the way it was when the fight started", func(): game.send({"cmd": "rematch"}), 52)
+	top_buttons.rematch.visible = false    # (only while there's a fight to go back to: Battle2DHud)
 	_tb(g2, "detonate", "💣", "Detonate every C4", func(): game.send({"cmd": "detonate"}), 52)
 	_tb(g2, "undo", "↶ Undo", "Undo [Ctrl+Z]", func(): game.send({"cmd": "undo"}))
 	_tb(g2, "clear", "🧹 Clear", "Remove everything", func(): game.send({"cmd": "clear"}))
@@ -170,6 +200,15 @@ func _build_top() -> void:
 
 
 # ------------------------------------------------------------------- dock
+## The Platform tool's brushes: [style, button, tooltip] (see WorldTerrain.BRUSHES).
+const BRUSHES := [["wood", "🪵 Wood", "Wood: the easiest to break"], ["metal", "🔩 Metal", "Metal: strong"],
+	["stone", "🪨 Stone", "Stone: strong"], ["concrete", "🧱 Concrete", "Concrete: the strongest"],
+	["ramp", "🛝 Ramp", "Ramp: a slope. Drag up or down to tip it the way you want"],
+	["candy", "🍬 Bouncy Candy", "Bouncy Candy: everything bounces! Boing!"],
+	["ice", "🧊 Slippery Ice", "Slippery Ice: things slide right along. Wheee!"],
+	["oneway", "⬆️ One-Way", "One-Way: jump up through it, then stand on top"]]
+
+
 func _build_dock() -> void:
 	holder = VBoxContainer.new()
 	holder.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -205,8 +244,9 @@ func _build_dock() -> void:
 	sp2.visible = false
 	sp2.add_child(styles)
 	holder.add_child(sp2)
-	for st in [["wood", "🪵 Wood"], ["metal", "🔩 Metal"], ["stone", "🪨 Stone"], ["concrete", "🧱 Concrete"]]:
+	for st in BRUSHES:
 		var b := UI.button(st[1], UI.PANEL2, 15)
+		b.tooltip_text = st[2]
 		b.set_meta("style", st[0])
 		b.pressed.connect(func():
 			game.platform_style = st[0]
@@ -254,6 +294,8 @@ func refresh_tools() -> void:
 	if grid:
 		for c in grid.get_children() + trap_grid.get_children():
 			(c as CanvasItem).queue_redraw()      # the card you're placing lights up (Card)
+	if builds_ui:
+		builds_ui.redraw()
 	palette.get_parent().visible = game.tool == "paint"
 	styles.get_parent().visible = game.tool == "platform"
 	for b in styles.get_children():
@@ -271,20 +313,34 @@ func _build_selbar() -> void:
 	selbar.visible = false
 	holder.add_child(selbar)
 	holder.move_child(selbar, 0)   # stacks above the paint palette and the tool dock
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 6)
+	selbar.add_child(rows)
 	sel_box = HBoxContainer.new()
 	sel_box.add_theme_constant_override("separation", 6)
-	selbar.add_child(sel_box)
+	rows.add_child(sel_box)
+	# a machine's setting pills, one row under its buttons (_machine_pills)
+	pill_row = HBoxContainer.new()
+	pill_row.name = "Pills"
+	pill_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	pill_row.add_theme_constant_override("separation", 4)
+	pill_row.visible = false
+	rows.add_child(pill_row)
 
 
 func refresh_selection() -> void:
 	if game == null:
 		return
 	var t = game.selected()
+	_machine_pills(t)
+	if builds_ui and builds_ui.group_bar():
+		return      # (📦 a box-picked group: its own bar)
 	if t == null:
 		selbar.visible = false
 		_sel_sig = ""
 		return
-	var sig := "%d|%d|%s|%s|%s|%s|%s" % [t.uid, game.playing_uid, str(t.get("nailed")), str(t.get("team")), str(t.get("pers")), str(t.get("weapon_id")), str(t.get("state"))]
+	var sig := "%d|%d|%s|%s|%s|%s|%s|%s|%s" % [t.uid, game.playing_uid, str(t.get("nailed")), str(t.get("team")), str(t.get("pers")), str(t.get("weapon_id")), str(t.get("state")), str(t.get("flopped")),
+		Seats.sig(game.world, t)]   # (🪑 who's in its seat, or what seat they're in)
 	if sig == _sel_sig and selbar.visible:
 		if t is Fighter and sel_name:
 			sel_name.text = _fighter_info(t)   # health changes all the time: keep it live
@@ -312,6 +368,7 @@ func refresh_selection() -> void:
 		else:
 			add.call("🎮 Play", "Play as this Wiggly [C]", func(): game.play_as(uid), UI.GOOD.darkened(0.25))
 		add.call("✨ " + String(t.def.special), "Special move [F]", func(): game.send({"cmd": "use", "uid": uid}))
+		Seats.bar_buttons(game, t, add)      # (🪑 ⏏️ Hop off)
 	else:
 		if t.def.has("weapon") or t.def.has("armor"):
 			add.call("🤝 Give", "Give it to the nearest person (or drop it on them)", func(): game.send({"cmd": "give", "uid": uid}), UI.GOOD.darkened(0.25))
@@ -320,6 +377,9 @@ func refresh_selection() -> void:
 			add.call("⚡ " + use_txt, "Use it [F] (or double-click)", func(): game.send({"cmd": "use", "uid": uid}), UI.GOOD.darkened(0.25))
 		add.call("↔", "Flip [R]", func(): game.send({"cmd": "flip", "uid": uid}))
 		add.call("📌" if not t.nailed else "📌 Unnail", "Nail in place [N]", func(): game.send({"cmd": "nail", "uid": uid}))
+		Seats.bar_buttons(game, t, add)      # (🪑 a ride with someone in it: 🎮 Play them, ⏏️ Hop off)
+		if builds_ui:
+			builds_ui.toy_buttons(t, add)      # (📋 Copy, 📦 Save Build: on a contraption)
 	add.call("➖", "Smaller", func(): game._resize(game.world.things.get(uid), false))
 	add.call("➕", "Bigger", func(): game._resize(game.world.things.get(uid), true))
 	add.call("⧉", "Make a copy", func(): game.send({"cmd": "clone", "uid": uid}))
@@ -327,6 +387,126 @@ func refresh_selection() -> void:
 	add.call("🗑", "Delete [Del]", func():
 		game.send({"cmd": "erase", "uid": uid})
 		game.select(-1), UI.BAD.darkened(0.35))
+
+
+## The setting pills for each kind of machine: [setting, value, pill, tooltip].
+## One tap picks one (↔ Reverse turns on and off); it's a command, so it
+## goes over Wi-Fi, is saved with the toy and Ctrl+Z undoes it (ToyLogic).
+const PILLS := {
+	"ammo": [["ammo", "ball", "⚽ Bouncy", "Fires bouncy balls"], ["ammo", "bowling", "🎳 Bowling", "Fires heavy bowling balls"],
+		["ammo", "grenade", "💣 Grenade", "Fires grenades. Boom!"], ["ammo", "firework", "🎆 Firework", "Fires fireworks"],
+		["ammo", "bubble", "🫧 Bubble", "Fires bubble bombs that float things away"]],
+	"tempo": [["tempo", "fast", "⚡ Fast", "Blinks every half second"], ["tempo", "normal", "⏱️ Normal", "Blinks every second"],
+		["tempo", "slow", "🐢 Slow", "Blinks every 2½ seconds"]],
+	"power": [["power", "gentle", "🐢 Gentle", "Slow and gentle"], ["power", "normal", "⚡ Normal", "The usual"],
+		["power", "turbo", "🔥 Turbo", "Super fast and strong!"]],
+	"rev": [["rev", "on", "↔ Reverse", "Goes the other way (a fan sucks things in)"]],
+}
+
+
+## Shows the selected machine's setting pills under its buttons (a Ball
+## Cannon's ammo, a Blinky Timer's speed, how hard a motor, fan, belt or
+## rocket goes), lit up on what it's set to. Hidden for everything else.
+func _machine_pills(t) -> void:
+	if t is Fighter and is_instance_valid(t) and style_open:
+		_style_pills(t)   # (🎩 a fighter's hats, scarf and cape)
+		return
+	if t is Toy and is_instance_valid(t) and (ToyKit.KIT.has(t.id) or MiniGames.IDS.has(t.id)):
+		_kit_pills(t)   # (🎛️ a gadget's: its own pills)
+		return
+	var keys: Array = ToyLogic.settings_of(t) if t != null and is_instance_valid(t) else []
+	var sig := ""
+	if not keys.is_empty():
+		sig = "%d|" % t.uid
+		for k: String in keys:
+			sig += ToyLogic.setting(t, k) + "|"
+	if sig == _pill_sig:
+		return
+	_pill_sig = sig
+	for c in pill_row.get_children():
+		pill_row.remove_child(c)   # (now, so the new pills get their own names)
+		c.queue_free()
+	pill_row.visible = not keys.is_empty()
+	if keys.is_empty():
+		return
+	var uid: int = t.uid
+	for k: String in keys:
+		if pill_row.get_child_count() > 0:
+			var gap := Control.new()
+			gap.custom_minimum_size.x = 8
+			pill_row.add_child(gap)
+		for p: Array in PILLS[k]:
+			var on := ToyLogic.setting(t, k) == String(p[1])
+			var b := UI.button(String(p[2]), UI.PANEL2, 14)
+			b.name = "Pill_%s_%s" % [p[0], p[1]]
+			b.tooltip_text = String(p[3])
+			UI.set_on(b, on)
+			var val := String(p[1])
+			if k == "rev":
+				val = "off" if on else "on"   # (a toggle)
+			b.pressed.connect(func(): game.send({"cmd": "setting", "uid": uid, "k": k, "val": val}))
+			pill_row.add_child(b)
+
+
+## 🎛️ A gadget's pills (ToyKit.options): a Motion Sensor's team, a Delay
+## Box's wait, a Remote's or Receiver's color, a gate's Grow or Shrink. One
+## tap picks one; it's a "kit" command (Wi-Fi, saves and undo: ToyKit).
+func _kit_pills(t: Toy) -> void:
+	var opts := ToyKit.options(t)
+	var sig := "k%d|" % t.uid
+	for o: Array in opts:
+		sig += String(o[1]) + "|"
+	if opts.is_empty():
+		sig = ""
+	if sig == _pill_sig:
+		return
+	_pill_sig = sig
+	for c in pill_row.get_children():
+		c.queue_free()
+	pill_row.visible = not opts.is_empty()
+	var uid: int = t.uid
+	for o: Array in opts:
+		var kind := String(o[0])
+		for v: String in o[2]:
+			var b := UI.button(ToyKit.option_text(kind, v), UI.PANEL2, 14)
+			b.name = "Kit_%s_%s" % [kind, v if v != "" else "any"]
+			b.tooltip_text = ToyKit.option_tip(kind, v)
+			UI.set_on(b, String(o[1]) == v)
+			b.pressed.connect(func(): game.send({"cmd": "kit", "uid": uid, "kind": kind, "id": v}))
+			pill_row.add_child(b)
+
+
+## 🎩 A fighter's Style pills: a hat (🎩 👑 🧢 🎀 🥳), and a 🧣 scarf or 🦸
+## cape. Tap one to put it on, tap it again to take it off. A command (Wi-Fi,
+## saves, undo: FighterCharm.dress).
+func _style_pills(t: Fighter) -> void:
+	var sig := "st%d|%s|%s" % [t.uid, t.style_hat, t.style_wrap]
+	if sig == _pill_sig:
+		return
+	_pill_sig = sig
+	for c in pill_row.get_children():
+		pill_row.remove_child(c)
+		c.queue_free()
+	pill_row.visible = true
+	var uid := t.uid
+	var tips := {"top": "A tall top hat. Fancy!", "crown": "A shiny gold crown, fit for a king or queen",
+		"cap": "A cap in the team's colour", "bow": "A big pink bow", "party": "A party hat. Let's party!",
+		"scarf": "A stripy scarf that flaps in the wind", "cape": "A hero's cape that flows behind"}
+	for k: String in ["hat", "wrap"]:
+		if k == "wrap":
+			var gap := Control.new()
+			gap.custom_minimum_size.x = 10
+			pill_row.add_child(gap)
+		var pills: Dictionary = FighterCharm.HAT_PILLS if k == "hat" else FighterCharm.WRAP_PILLS
+		var now := t.style_hat if k == "hat" else t.style_wrap
+		for id: String in pills:
+			var b := UI.button(String(pills[id]), UI.PANEL2, 14)
+			b.name = "Style_%s_%s" % [k, id]
+			b.tooltip_text = String(tips.get(id, "")) + (" (tap again to take it off)" if now == id else "")
+			UI.set_on(b, now == id)
+			var val := "" if now == id else id
+			b.pressed.connect(func(): game.send({"cmd": "dress", "uid": uid, "k": k, "id": val}))
+			pill_row.add_child(b)
 
 
 func _fighter_info(t: Fighter) -> String:
@@ -359,6 +539,7 @@ func _fighter_bar(t: Fighter) -> void:
 		add.call("🎮 Play", "Control this one [C]", func(): game.play_as(uid), UI.GOOD.darkened(0.25))
 	if t.alive():
 		add.call("⚔️ Attack", "Attack now [F]", func(): game.send({"cmd": "use", "uid": uid}))
+		Seats.bar_buttons(game, t, add)      # (🪑 ⏏️ Hop off)
 	else:
 		add.call("💖 Revive", "Get back up", func(): game.send({"cmd": "revive", "uid": uid}), UI.GOOD.darkened(0.25))
 	var tb: Button = add.call("  Team  ", "Change team", func():
@@ -373,6 +554,19 @@ func _fighter_bar(t: Fighter) -> void:
 		game.send({"cmd": "pers", "uid": uid, "pers": ids[(i + 1) % ids.size()]}))
 	if t.weapon_id != "":
 		add.call("🫳 Drop", "Drop its weapon", func(): game.send({"cmd": "drop", "uid": uid}))
+	# 🎩 Style: hats, a scarf, a cape (the pills under the bar: _style_pills)
+	var sb: Button = add.call("🎩 Style", "Dress up: a hat, a scarf or a cape", func():
+		style_open = not style_open
+		_sel_sig = ""
+		_pill_sig = "?")
+	UI.set_on(sb, style_open)
+	if t.alive():
+		# 🤸 floppy (and it stays down) / 🧍 back on its feet
+		if t.state == "stand" and not t.flopped:
+			add.call("🤸 Flop", "Go all floppy", func(): game.send({"cmd": "flop", "uid": uid, "on": true}))
+		else:
+			add.call("🧍 Stand", "Get back up", func(): game.send({"cmd": "flop", "uid": uid, "on": false}))
+	add.call("✂️", "Cut its ropes, glue and nails", func(): game.send({"cmd": "unlink", "uid": uid}))
 	add.call("➖", "Smaller", func(): game._resize(game.world.things.get(uid), false))
 	add.call("➕", "Bigger", func(): game._resize(game.world.things.get(uid), true))
 	add.call("⧉", "Make a copy", func(): game.send({"cmd": "clone", "uid": uid}))
@@ -402,7 +596,21 @@ func _drawer(id: String, left: bool, width := 360.0) -> VBoxContainer:
 	return v
 
 
+## A Toy Box tab's button with thin side margins (so 🏆 nine tabs fit a row).
+static func _slim_tab(b: Button) -> void:
+	for st: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		if b.has_theme_stylebox_override(st):
+			var sb := b.get_theme_stylebox(st)
+			sb.content_margin_left = 3.0
+			sb.content_margin_right = 3.0
+
+
 func toggle_drawer(id: String, force = null) -> void:
+	if chal and chal.active() and id in ["toybox", "worlds", "magic"] and (force == null or bool(force)):
+		return     # (🧩 a challenge: only the parts in its tray)
+	if id == "toybox" and defense and defense.active():
+		defense.toggle_shop(force)     # (🌊 Trap Defense: the 🛒 Shop instead of the Toy Box)
+		return
 	var p: Control = drawers[id]
 	var show: bool = (not p.visible) if force == null else bool(force)
 	# only one drawer per side
@@ -435,16 +643,26 @@ func _build_toybox() -> void:
 	search.text_changed.connect(func(_t: String): _fill_grid())
 	search.text_submitted.connect(func(_t: String): search.release_focus())
 	head.add_child(search)
+	# ⚡ Play Ideas: ready-made scenes (a pop-up, next to 🔍: not another tab row)
+	var ib := UI.button("⚡", Color("6b4fd8"), 18, 44)
+	ib.tooltip_text = "⚡ Play Ideas: ready-made battles and toy scenes"
+	ib.name = "Ideas"
+	ib.pressed.connect(func(): battle.show_ideas())
+	head.add_child(ib)
 	# the tabs: one picture each (hover for the name), the Wigglies first
 	var tabs := GridContainer.new()
 	tabs.name = "Tabs"
-	tabs.columns = 8
+	# (two rows across the drawer: 🏆 nine or more tabs a row get thin side margins, _slim_tab)
+	var cols := ceili(TABS.size() / 2.0)
+	var tab_w := minf(41.0, floorf((384.0 - 24.0 - 4.0 * (cols - 1)) / cols))
+	tabs.columns = cols
 	tabs.add_theme_constant_override("h_separation", 4)
 	tabs.add_theme_constant_override("v_separation", 4)
 	v.add_child(tabs)
 	for c in TABS:
 		var b := UI.button(String(Catalog.CATEGORY_EMOJI.get(c, "")), UI.PANEL2, 20)
-		b.custom_minimum_size = Vector2(41, 40)
+		b.custom_minimum_size = Vector2(tab_w, 40)
+		_slim_tab(b)
 		b.tooltip_text = c
 		b.name = "Tab_" + c
 		b.pressed.connect(func():
@@ -554,6 +772,8 @@ func _build_toybox() -> void:
 	trap_grid.add_theme_constant_override("v_separation", 8)
 	trap_grid.visible = false
 	gb.add_child(trap_grid)
+	builds_ui = BuildsUI.new(self)
+	builds_ui.make(gb)      # 🛠️ My Builds, at the top of the Builds tab
 	var hint := UI.label("Click one, then click the world. Or drag it in!", 13, UI.MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(hint)
@@ -596,6 +816,8 @@ func refresh_pickers() -> void:
 		for id in _grid_ids():
 			if String(id).begins_with("f:"):
 				show_f = true
+	if builds_ui and builds_ui.wants_team(_query(), cat):
+		show_f = true     # (🛠️ My Builds with fighters in: they join the team picked)
 	team_row.visible = show_f
 	pers_row.visible = show_f
 	for tid in team_buttons:
@@ -617,6 +839,7 @@ func _fill_grid() -> void:
 	var q := _query()
 	for c in cat_buttons:
 		UI.set_on(cat_buttons[c], c == cat and q == "")
+		_slim_tab(cat_buttons[c])
 	for c in grid.get_children() + trap_grid.get_children():
 		c.queue_free()
 	var ids := _grid_ids()
@@ -633,6 +856,9 @@ func _fill_grid() -> void:
 	trap_grid.visible = split
 	for id in ids:
 		(trap_grid if split and TRAPS.has(id) else grid).add_child(_card(String(id)))
+	var mine: int = builds_ui.fill(q, cat) if builds_ui else 0     # 🛠️ My Builds (found by 🔍 too)
+	if q != "" and mine > 0:
+		cat_label.text = "🔍 %d found" % (ids.size() + mine)
 
 
 func _card(id: String) -> Control:
@@ -660,6 +886,9 @@ func _card(id: String) -> Control:
 func card_released(id: String, dragged_out: bool) -> void:
 	if dragged_out:
 		var wp := game.local_pos()
+		if game.builds and game.builds.place(id, wp):
+			refresh_toybox_recent()
+			return      # (📦 a whole build: put down where its ghost was)
 		# fighters dragged in get the team and personality picked above, like clicked ones
 		game.send({"cmd": "spawn", "id": id, "x": wp.x, "y": wp.y, "team": game.spawn_team, "pers": game.spawn_pers})
 		Settings.add_recent(id)
@@ -673,6 +902,16 @@ func card_released(id: String, dragged_out: bool) -> void:
 func _build_worlds() -> void:
 	var v := _drawer("worlds", false, 340.0)
 	v.add_child(UI.title("🌍 Worlds"))
+	# 🎪 each world's own moving toys (piano, ski lift, whale...): on or off
+	world_toys_btn = UI.button("🎪 World toys: on", UI.PANEL2, 16)
+	world_toys_btn.tooltip_text = "The worlds' own toys: the Toy Room's piano, the ski lift, the whale, the drawbridge..."
+	world_toys_btn.pressed.connect(func():
+		var on := not game.world.world_toys
+		game.send({"cmd": "world_toys", "on": on})
+		if game.mode != "client":
+			Settings.world_toys = on
+			Settings.save())
+	v.add_child(world_toys_btn)
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -738,6 +977,10 @@ func refresh() -> void:
 	var locked := game.mode == "client" and not w.allow_world_actions
 	for k in ["undo", "clear"]:
 		top_buttons[k].disabled = locked
+	if world_toys_btn:
+		world_toys_btn.text = "🎪 World toys: %s" % ("on" if w.world_toys else "off")
+		UI.set_on(world_toys_btn, w.world_toys)
+		world_toys_btn.disabled = locked
 	paused_label.visible = w.paused
 	var g2: GridContainer = drawers.magic.get_child(0).get_meta("grav")
 	for b in g2.get_children():
@@ -755,6 +998,7 @@ func refresh() -> void:
 func _process(_d: float) -> void:
 	if game:
 		refresh_selection()
+		play_bar.refresh()     # (hidden and nothing to do when you aren't playing a fighter)
 
 
 # ------------------------------------------------------------------ toasts
@@ -784,10 +1028,7 @@ func show_sticker(id: String) -> void:
 		if not _sticker_queue.has(id):
 			_sticker_queue.append(id)
 		return
-	var s: Dictionary = {}
-	for x in Catalog.STICKERS:
-		if x.id == id:
-			s = x
+	var s := StickerBook.find(id)
 	if s.is_empty():
 		_next_sticker()
 		return
@@ -843,6 +1084,8 @@ func close_top() -> bool:
 	if modal and is_instance_valid(modal):
 		modal.queue_free()
 		modal = null
+		return true
+	if defense and defense.active() and defense.close_shop():
 		return true
 	for id in drawers:
 		if drawers[id].visible:
@@ -917,15 +1160,23 @@ const HELP := [
 		["⚡ Use", "Double-click a toy (or press F) to switch it on, fire it or light its fuse."],
 		["🎮 Play", "Select a Wiggly and press Play (C). A / D roll, W jumps, F does its special move."],
 		["🧴📍🪢🌀", "Glue, Hinge, Rope and Spring: drag from one thing to another to join them."],
-		["🔌 Wire", "Join a Battery, Switch, Button or Timer to lamps, fans, motors, rockets and booms."],
+		["🔌 Wire", "Join a Battery, Switch, Button or Timer to lamps, fans, motors, rockets and booms. Power-makers glow gold, power-users glow green."],
+		["⚙️ Settings", "Pick a machine: the pills under its buttons change what a Cannon fires, how fast a Timer blinks, and how hard motors, fans, belts and rockets go."],
+		["✂️ Snip", "Swipe the Eraser across a rope, spring or wire to snip it."],
+		["🪄 Wand", "Hold the Magic Wand (M) to swirl things in. Right-click or Shift to blast them away!"],
+		["↻ Turn", "Pick a toy and drag the blue knob to turn it, or the yellow one to make it bigger or smaller."],
 	]],
 	["⚔️ Fighters", [
 		["🧍🐻🦖", "People, Animals and Dinos are in the Toy Box. Pick a team color and a mood first."],
 		["⚔️ Fight", "The ⚔️ button at the top starts the fighting (or stops it). The last team standing wins!"],
+		["⏮ Rematch", "After a fight, ⏮ puts everyone and every trap back where they started. Change something and fight again!"],
 		["🗡️ Arm them", "Drag a weapon or armor onto a person, or select it and press Give."],
 		["🎮 Be one", "Select a fighter and press Play (C): A / D walk, W jumps, aim with the mouse, click or F attacks. Big hits stop the game for a blink: BAM!"],
+		["🎯 Aim", "Dots show where an arrow or grenade will land. The bar at the bottom shows your health and when your weapon is ready. R gets you back up, Esc stops."],
+		["🎮 Gamepad", "Left stick walks, right stick aims, RT attacks, A jumps. Start plays the one you picked."],
 		["💣 Booms", "Grenades, C4, mines and the ☢️ Nuke! 💣 at the top sets off every C4."],
 		["🏗️ Build", "The Platform tool (P): drag a box to build. Hit it hard and it cracks; big booms break it. Forts, towers and bridges are in the Toy Box."],
+		["🛝 🍬 🧊 ⬆️", "Platforms can be a ramp, bouncy candy, slippery ice, or one-way: jump up through it and stand on top."],
 		["🦖 Dinos", "A Pterodactyl swoops down and snatches people. Hurt a gentle Brachiosaurus and it stomps back, mad!"],
 		["🗡️ Laser", "The laser sword glows in the dark and can bat bullets away."],
 	]],
@@ -941,7 +1192,9 @@ const HELP := [
 		["🌍 ✨ 🌙", "Visit 12 worlds, cast ✨ Magic (rain, airstrikes, gravity...) and switch day and night."],
 		["💾 Save", "💾 keeps up to 6 playgrounds, each with a picture. Load them here or from the title screen."],
 		["📒 👥", "Collect stickers, and play together with friends on the same Wi-Fi."],
+		["⚡ 📋", "⚡ in the Toy Box has ready-made Play Ideas. Each world's 📋 checklist has 3 things to try, for a sticker."],
 		["⚔️ 3D Battle", "On the title screen: armies, tanks and dinosaurs on a big 3D battlefield!"],
+		["📦 Builds", "Shift-drag a box round things to pick them all, then drag one to move them. Ctrl+C copies, Ctrl+V pastes. 📦 Save Build keeps it in 🛠️ My Builds!"],
 	]],
 	["⌨️ Keys", [
 		["🖱️ Camera", "Drag empty space or use WASD to move. Scroll to zoom. Right-click selects."],

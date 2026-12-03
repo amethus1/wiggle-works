@@ -826,10 +826,10 @@ func _sticker_book() -> void:
 	var vh: float = get_viewport().get_visible_rect().size.y
 	var p: Control = shade.get_child(0)
 	var r: Rect2 = p.get_global_rect()
-	check(grid != null and grid.get_child_count() == Catalog.STICKERS.size(), "every sticker is in the book (%d)" % (grid.get_child_count() if grid else 0))
+	check(grid != null and grid.get_child_count() == StickerBook.all().size(), "every sticker is in the book (%d)" % (grid.get_child_count() if grid else 0))
 	check(r.position.y >= 0.0 and r.end.y <= vh, "the book fits on the screen (%.0f to %.0f of %.0f)" % [r.position.y, r.end.y, vh])
 	check(sc != null and grid.get_combined_minimum_size().y > sc.size.y, "and the stickers scroll")
-	check(texts(shade).contains("(3 / %d)" % Catalog.STICKERS.size()), "the title counts the ones you have")
+	check(texts(shade).contains("(3 / %d)" % StickerBook.all().size()), "the title counts the ones you have")
 	m.queue_free()
 	await frames()
 	# stickers that count something show how far you've got

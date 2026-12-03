@@ -40,6 +40,9 @@ const TOYS := [
 	{"id": "bowling_ball", "cat": "Balls", "name": "Bowling Ball", "desc": "Heavy. Knocks everything over.", "shape": "circle", "r": 24, "mass": 14.0, "bounce": 0.05, "fric": 0.5, "color": Color("5b3fbf"), "metal": false},
 	{"id": "marble", "cat": "Balls", "name": "Marble", "desc": "Tiny, shiny and rolls forever.", "shape": "circle", "r": 9, "mass": 0.6, "bounce": 0.4, "fric": 0.15, "color": Color("4fd1c5")},
 	{"id": "steel_ball", "cat": "Balls", "name": "Steel Ball", "desc": "Magnets love it.", "shape": "circle", "r": 16, "mass": 6.0, "bounce": 0.2, "fric": 0.4, "color": Color("c9d3e0"), "metal": true},
+	# (🎪 World toys make these: the meadow's apple trees, Frosty Peaks' snow pile)
+	{"id": "apple", "cat": "Balls", "name": "Apple", "desc": "Crunchy! Fresh from the meadow's trees.", "shape": "circle", "r": 12, "mass": 0.4, "bounce": 0.25, "fric": 0.8, "color": Color("ff4d4d")},
+	{"id": "snowball", "cat": "Balls", "name": "Snowball", "desc": "Rolls downhill and gets BIGGER.", "shape": "circle", "r": 16, "mass": 0.6, "bounce": 0.12, "fric": 0.9, "color": Color("f5faff")},
 
 	# Blocks
 	{"id": "wood_block", "cat": "Blocks", "name": "Wood Block", "desc": "The building basic.", "shape": "box", "w": 36, "h": 36, "mass": 2.0, "bounce": 0.1, "fric": 0.8, "color": Color("d99a55"), "floaty": true},
@@ -69,6 +72,38 @@ const TOYS := [
 	{"id": "spring_pad", "cat": "Machines", "name": "Spring Pad", "desc": "Step on it to get launched!", "shape": "box", "w": 70, "h": 20, "mass": 4.0, "bounce": 0.2, "fric": 0.9, "color": Color("00cec9")},
 	{"id": "cannon", "cat": "Machines", "name": "Ball Cannon", "desc": "Fires bouncy balls. Use or power it.", "shape": "box", "w": 64, "h": 30, "mass": 6.0, "bounce": 0.05, "fric": 0.9, "color": Color("2c3e50"), "power": "use", "use": "Fire!", "metal": true},
 	{"id": "bubbler", "cat": "Machines", "name": "Bubble Maker", "desc": "Blows bubbles that lift small things.", "shape": "box", "w": 44, "h": 44, "mass": 2.0, "bounce": 0.1, "fric": 0.8, "color": Color("81ecec"), "power": "use", "use": "On/Off"},
+	# Machines: the contraption kit's moving parts (ToyKit). "emoji" shows
+	# with the name when one is picked.
+	{"id": "piston", "cat": "Machines", "emoji": "📏", "name": "Piston", "desc": "Pushes out when powered. Lifts, punches and opens bridges!", "build": "piston", "shape": "box", "w": 56, "h": 28, "mass": 3.0, "bounce": 0.05, "fric": 0.9, "color": Color("8395a7"), "power": "use", "use": "Push", "metal": true},
+	{"id": "decoupler", "cat": "Machines", "emoji": "🔓", "name": "Decoupler", "desc": "Lets go of its glue when powered. Drop bombs, split rockets!", "shape": "box", "w": 30, "h": 30, "mass": 0.8, "bounce": 0.1, "fric": 0.8, "color": Color("ff9f43"), "power": "use", "use": "Let go", "metal": true},
+	{"id": "dispenser", "cat": "Machines", "emoji": "📦", "name": "Toy Dispenser", "desc": "Drop a toy in the top. Power makes another one!", "shape": "box", "w": 52, "h": 58, "mass": 4.0, "bounce": 0.05, "fric": 0.9, "color": Color("0abde3"), "power": "use", "use": "Make one"},
+	{"id": "circus_cannon", "cat": "Machines", "emoji": "🎪", "name": "Circus Cannon", "desc": "Gobbles up anyone at its mouth. Power it: BOOM, off they fly!", "shape": "box", "w": 96, "h": 46, "mass": 10.0, "bounce": 0.05, "fric": 0.9, "color": Color("e84118"), "power": "use", "use": "BOOM!", "metal": true},
+	{"id": "portal", "cat": "Machines", "emoji": "🌀", "name": "Portals", "desc": "In the blue one, out the orange one. Whoosh!", "build": "portal", "shape": "box", "w": 26, "h": 96, "mass": 1.0, "bounce": 0.0, "fric": 0.5, "color": Color("3d8bfd")},
+	{"id": "trampoline", "cat": "Machines", "emoji": "🤸", "name": "Wide Trampoline", "desc": "A big bouncy bed. Boing higher and higher!", "shape": "box", "w": 220, "h": 24, "mass": 6.0, "bounce": 1.0, "fric": 0.8, "color": Color("10ac84")},
+	{"id": "vortex", "cat": "Machines", "emoji": "🕳️", "name": "Gravity Vortex", "desc": "A swirly hole that gently pulls things in.", "shape": "circle", "r": 26, "mass": 2.0, "bounce": 0.1, "fric": 0.6, "color": Color("8c6cff"), "power": "use", "use": "On/Off"},
+	{"id": "size_gate", "cat": "Machines", "emoji": "🔬", "name": "Grow/Shrink Gate", "desc": "Go through it to grow bigger, or shrink smaller!", "shape": "box", "w": 70, "h": 120, "mass": 3.0, "bounce": 0.05, "fric": 0.9, "color": Color("1dd1a1")},
+
+	# Gadgets: sensors and logic for wiring up contraptions (ToyKit)
+	{"id": "tripwire", "cat": "Gadgets", "emoji": "🔴", "name": "Laser Tripwire", "desc": "A laser beam. Cross it and it sends power!", "shape": "box", "w": 34, "h": 26, "mass": 1.2, "bounce": 0.1, "fric": 0.8, "color": Color("ff3f6c"), "power": "source", "metal": true},
+	{"id": "motion_sensor", "cat": "Gadgets", "emoji": "👁️", "name": "Motion Sensor", "desc": "Sees someone move in front of it and sends power.", "shape": "box", "w": 34, "h": 32, "mass": 1.2, "bounce": 0.1, "fric": 0.8, "color": Color("6c5ce7"), "power": "source"},
+	{"id": "bullseye", "cat": "Gadgets", "emoji": "🎯", "name": "Bullseye", "desc": "Hit it with a ball, an arrow or a flying friend. DING!", "shape": "circle", "r": 28, "mass": 2.0, "bounce": 0.2, "fric": 1.2, "color": Color("ff4757"), "power": "source"},
+	{"id": "delay_box", "cat": "Gadgets", "emoji": "⏱️", "name": "Delay Box", "desc": "Waits a moment, then passes the power on.", "shape": "box", "w": 46, "h": 30, "mass": 1.2, "bounce": 0.1, "fric": 0.8, "color": Color("feca57"), "power": "logic"},
+	{"id": "inverter", "cat": "Gadgets", "emoji": "🔄", "name": "Inverter", "desc": "Flips power around: on becomes off, off becomes on.", "shape": "box", "w": 46, "h": 30, "mass": 1.2, "bounce": 0.1, "fric": 0.8, "color": Color("48dbfb"), "power": "logic"},
+	{"id": "toggle", "cat": "Gadgets", "emoji": "🔀", "name": "Toggle Switch", "desc": "Each bit of power flips it on, then off, then on...", "shape": "box", "w": 46, "h": 30, "mass": 1.2, "bounce": 0.1, "fric": 0.8, "color": Color("ff6b6b"), "power": "logic", "use": "Flip"},
+	{"id": "remote", "cat": "Gadgets", "emoji": "📡", "name": "Wireless Remote", "desc": "Press it (or power it) to switch on Receivers. No wires!", "shape": "box", "w": 26, "h": 46, "mass": 0.8, "bounce": 0.1, "fric": 0.8, "color": Color("576574"), "power": "use", "use": "Press"},
+	{"id": "receiver", "cat": "Gadgets", "emoji": "📻", "name": "Receiver", "desc": "Makes power when a Remote of its color is pressed.", "shape": "box", "w": 38, "h": 30, "mass": 1.2, "bounce": 0.1, "fric": 0.8, "color": Color("576574"), "power": "source"},
+
+	# 🏆 Games: drop-in mini-games (MiniGames). Only balls score; "ball": a
+	# ball outside the Balls tab.
+	{"id": "soccer_goal", "cat": "Games", "emoji": "⚽", "name": "Soccer Goal", "desc": "Put one at each end. Kick a ball into the other team's goal!", "shape": "box", "w": 90, "h": 130, "mass": 8.0, "bounce": 0.0, "fric": 1.0, "color": Color("f5f6fa")},
+	{"id": "hoop", "cat": "Games", "emoji": "🏀", "name": "Basketball Hoop", "desc": "Drop a ball through the hoop from above. Swish!", "shape": "box", "w": 120, "h": 300, "mass": 10.0, "bounce": 0.0, "fric": 1.0, "color": Color("ff7f27")},
+	{"id": "basketball", "cat": "Games", "emoji": "🏀", "name": "Basketball", "desc": "A bouncy ball for the hoop.", "shape": "circle", "r": 20, "mass": 0.8, "bounce": 0.7, "fric": 0.8, "color": Color("ff8c2b"), "ball": true, "floaty": true},
+	{"id": "race_start", "cat": "Games", "emoji": "🏁", "name": "Race Flags", "desc": "Cross the green flag to start the clock, the checkered one to stop it!", "shape": "box", "w": 30, "h": 160, "mass": 3.0, "bounce": 0.0, "fric": 1.0, "color": Color("2ed573")},
+	{"id": "bowling_set", "cat": "Games", "emoji": "🎳", "name": "Bowling Pins", "desc": "Ten pins in a row. Roll a ball and knock them down!", "shape": "box", "w": 44, "h": 120, "mass": 6.0, "bounce": 0.0, "fric": 1.0, "color": Color("8e44ad"), "use": "Set up"},
+	# (what the games put down themselves: not in the Toy Box)
+	{"id": "race_finish", "cat": "GameParts", "emoji": "🏁", "name": "Finish Flag", "desc": "Where the race ends.", "shape": "box", "w": 30, "h": 160, "mass": 3.0, "bounce": 0.0, "fric": 1.0, "color": Color("2f3542")},
+	{"id": "scoreboard", "cat": "GameParts", "emoji": "🏆", "name": "Scoreboard", "desc": "Keeps the score of a soccer game.", "shape": "box", "w": 150, "h": 70, "mass": 2.0, "bounce": 0.0, "fric": 1.0, "color": Color("1e1b2e"), "use": "Start over"},
+	{"id": "bowling_pin", "cat": "GameParts", "emoji": "🎳", "name": "Bowling Pin", "desc": "Knock it down!", "shape": "box", "w": 14, "h": 40, "mass": 0.6, "bounce": 0.3, "fric": 0.5, "color": Color("ffffff"), "floaty": true},
 
 	# Booms
 	{"id": "confetti", "cat": "Booms", "name": "Confetti Popper", "desc": "Pop! A party in a tube.", "shape": "box", "w": 18, "h": 40, "mass": 0.5, "bounce": 0.2, "fric": 0.7, "color": Color("ff9ff3"), "use": "Pop!"},
@@ -87,6 +122,7 @@ const TOYS := [
 	{"id": "hot_air", "cat": "Rides", "name": "Hot Air Balloon", "desc": "A basket that floats up and away.", "build": "hot_air", "shape": "box", "w": 70, "h": 40, "mass": 2.0, "bounce": 0.1, "fric": 0.8, "color": Color("c8814a"), "floaty": true},
 	{"id": "saucer", "cat": "Rides", "name": "Hover Saucer", "desc": "Hovers in the air. Use for a tractor beam!", "shape": "box", "w": 110, "h": 30, "mass": 4.0, "bounce": 0.2, "fric": 0.6, "color": Color("a4b0be"), "use": "Beam", "metal": true},
 	{"id": "boat", "cat": "Rides", "name": "Sail Boat", "desc": "Floats and sails on water.", "build": "boat", "shape": "box", "w": 130, "h": 26, "mass": 4.0, "bounce": 0.1, "fric": 0.6, "color": Color("e17055"), "floaty": true},
+	{"id": "seat", "cat": "Rides", "emoji": "🪑", "name": "Ride Seat", "desc": "Glue it on anything. Drop a Wiggly or a fighter in, then 🎮 drive!", "shape": "box", "w": 40, "h": 14, "mass": 0.6, "bounce": 0.1, "fric": 0.9, "color": Color("ff9f43"), "floaty": true},
 
 	# Weapons: drop one on a person (or use Give) and they'll fight with it
 	{"id": "sword", "cat": "Weapons", "name": "Sword", "desc": "A trusty sword.", "shape": "box", "w": 62, "h": 8, "mass": 1.4, "bounce": 0.1, "fric": 0.5, "color": Color("dfe6e9"), "metal": true,
@@ -128,6 +164,10 @@ const TOYS := [
 	{"id": "helmet", "cat": "Armor", "name": "Helmet", "desc": "Protects your head.", "shape": "box", "w": 28, "h": 16, "mass": 0.8, "bounce": 0.2, "fric": 0.6, "color": Color("556b2f"), "metal": true, "armor": {"slot": "helmet", "value": 0.15}},
 	{"id": "body_armor", "cat": "Armor", "name": "Body Armor", "desc": "A tough vest.", "shape": "box", "w": 30, "h": 36, "mass": 2.0, "bounce": 0.1, "fric": 0.6, "color": Color("7f8c8d"), "metal": true, "armor": {"slot": "body", "value": 0.3}},
 	{"id": "shield", "cat": "Armor", "name": "Shield", "desc": "Blocks hits from the front.", "shape": "box", "w": 10, "h": 58, "mass": 2.0, "bounce": 0.2, "fric": 0.6, "color": Color("c0392b"), "metal": true, "armor": {"slot": "shield", "value": 0.25}},
+	# 🎒 things to wear (drop one on a fighter, like a weapon: FighterTricks.wear)
+	{"id": "jetpack", "cat": "Armor", "emoji": "🚀", "name": "Jetpack", "desc": "Whoosh! Up into the air. (Playing someone: W or Space.)", "shape": "box", "w": 22, "h": 30, "mass": 1.2, "bounce": 0.1, "fric": 0.6, "color": Color("c0392b"), "metal": true, "armor": {"slot": "back", "value": 0.0}},
+	{"id": "parachute", "cat": "Armor", "emoji": "🪂", "name": "Parachute", "desc": "Falling fast? It pops open and you float down.", "shape": "box", "w": 22, "h": 28, "mass": 0.8, "bounce": 0.1, "fric": 0.7, "color": Color("6b8e23"), "armor": {"slot": "back", "value": 0.0}},
+	{"id": "bouncy_boots", "cat": "Armor", "emoji": "🟢", "name": "Bouncy Boots", "desc": "Big springy jumps, and no bumps landing. BOING!", "shape": "box", "w": 30, "h": 18, "mass": 0.6, "bounce": 0.6, "fric": 0.6, "color": Color("2ecc71"), "armor": {"slot": "feet", "value": 0.0}},
 
 	# Combat booms
 	{"id": "grenade", "cat": "Booms", "name": "Grenade", "desc": "Pull the pin… throw!", "shape": "circle", "r": 9, "mass": 0.6, "bounce": 0.3, "fric": 0.7, "color": Color("556b2f"), "use": "Pull pin", "metal": true, "explode": {"r": 170.0, "power": 1100.0, "dmg": 55.0}},
@@ -238,12 +278,15 @@ const BUILDS := [
 	{"id": "trap_minefield", "name": "Minefield", "desc": "Step on the plate and every mine wired to it goes BOOM!"},
 	{"id": "disarm_gate", "name": "Disarm Gate", "desc": "Walk under the magnet and it yanks swords and guns away!"},
 	{"id": "ufo_abductor", "name": "UFO Abductor", "desc": "Step on the plate and the saucer beams you up!"},
+	{"id": "punch_trap", "name": "Punch Trap", "desc": "Step on the plate and a big boxing glove goes POW!"},
+	# 🎛️ a contraption-kit show
+	{"id": "circus_show", "name": "Circus Show", "desc": "Hop in the cannon and press the remote: BOOM, onto the trampoline!"},
 ]
 
-const CATEGORY_ORDER := ["People", "Animals", "Dinos", "Weapons", "Armor", "Booms", "Hazards", "Platforms", "Wigglies", "Balls", "Blocks", "Machines", "Rides", "Builds"]
+const CATEGORY_ORDER := ["People", "Animals", "Dinos", "Weapons", "Armor", "Booms", "Hazards", "Platforms", "Wigglies", "Balls", "Blocks", "Machines", "Gadgets", "Games", "Rides", "Builds"]
 const CATEGORY_EMOJI := {
 	"People": "🧍", "Animals": "🐻", "Dinos": "🦖", "Weapons": "⚔️", "Armor": "🛡️", "Hazards": "🌋", "Platforms": "🏗️",
-	"Wigglies": "🫧", "Balls": "⚽", "Blocks": "🧱", "Machines": "⚙️", "Booms": "💣", "Rides": "🚗", "Builds": "🛠️", "Recent": "🕘",
+	"Wigglies": "🫧", "Balls": "⚽", "Blocks": "🧱", "Machines": "⚙️", "Gadgets": "🎛️", "Games": "🏆", "Booms": "💣", "Rides": "🚗", "Builds": "🛠️", "Recent": "🕘",
 }
 const FIGHTER_CATS := ["People", "Animals", "Dinos"]
 

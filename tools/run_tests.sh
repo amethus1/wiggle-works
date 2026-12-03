@@ -13,7 +13,7 @@ LIMIT=400   # seconds per suite
 # engine messages that aren't a failure: Godot's notes about leaks at exit,
 # and ENet's note about big unreliable packets
 HARMLESS='resources still in use at exit|leaked at exit|ObjectDB instances leaked|RID allocations of type|Pages in use exist at exit|above the MTU'
-ALL="core fight battle b3more b3menu b3powers b3puzzle b3modes b3net vehicles maps history modes net toyfight update"
+ALL="core fight battle b3more b3menu b3powers b3puzzle b3modes b3net vehicles maps history modes net toyfight update builds tools battle2d limbs machines playas worlds beasts defense minigames challenges rides charm"
 suites="${*:-$ALL}"
 
 # Runs a command, stopping it after $1 seconds. Uses `timeout` (or gtimeout,

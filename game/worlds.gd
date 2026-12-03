@@ -32,6 +32,15 @@ static func platform_style(style: String) -> Dictionary:
 			return {"fill": Color("4a3b33"), "fill2": Color("2d221d"), "top": Color("e67e22"), "top_w": 5.0, "dot": Color(1, 0.5, 0.2, 0.25), "fric": 0.9}
 		"steel":
 			return {"fill": Color("5b7d5b"), "fill2": Color("3e5a3e"), "top": Color("a3e4a3"), "top_w": 5.0, "pattern": "grid", "dot": Color(0, 0, 0, 0.15), "fric": 0.8}
+		# the Platform tool's brushes that aren't just a look (see WorldTerrain.BRUSHES)
+		"ramp":
+			return {"fill": Color("ff7f50"), "fill2": Color("e0533a"), "top": Color("ffe08a"), "top_w": 6.0, "pattern": "stripes", "dot": Color(1, 1, 1, 0.22), "fric": 0.4}
+		"candy":
+			return {"fill": Color("ff9ff3"), "fill2": Color("e056c8"), "top": Color("fff0fb"), "top_w": 7.0, "pattern": "candy", "dot": Color(1, 1, 1, 0.55), "fric": 0.8, "bounce": 0.75, "tuft": "candy"}
+		"ice":
+			return {"fill": Color("c9f0ff"), "fill2": Color("7cc8f0"), "top": Color("f4fcff"), "top_w": 5.0, "pattern": "shine", "dot": Color(1, 1, 1, 0.7), "fric": 0.0}
+		"oneway":
+			return {"fill": Color("ffd166"), "fill2": Color("e8a33a"), "top": Color("fff3c4"), "top_w": 5.0, "pattern": "arrows", "dot": Color(1, 1, 1, 0.75), "fric": 0.85, "oneway": true}
 	return {"fill": Color("c98a48"), "fill2": Color("9c6634"), "top": Color("e0a868"), "top_w": 6.0, "pattern": "planks", "dot": Color(0, 0, 0, 0.12), "fric": 0.85}
 
 
@@ -45,6 +54,8 @@ static func starts_at_night(id: String) -> bool:
 
 ## Volcano eruptions and other world happenings.
 static func tick(world: World, dt: float) -> void:
+	if world.setpieces:
+		world.setpieces.step(dt)   # 🎪 the world's own moving toys (Setpieces)
 	if world.world_id == "volcano":
 		var t: float = world.get_meta("erupt_t", 4.0) - dt
 		if t <= 0.0:
@@ -103,6 +114,7 @@ static func _decor(world: World, kind: String, pos: Vector2, s := 1.0, extra := 
 
 static func build(world: World, id: String) -> void:
 	world.water.clear()
+	world.setpieces = null    # (the last world's went with its terrain)
 	match id:
 		"meadow":
 			var st := {"fill": Color("9c6b3f"), "fill2": Color("6d4526"), "top": Color("5cc94a"), "top_w": 16.0, "tuft": "grass", "dot": Color(0, 0, 0, 0.08)}
@@ -293,7 +305,8 @@ static func build(world: World, id: String) -> void:
 				world.add_platform(World.rect_poly(Rect2(wall_x - 13, wall_top, 26, 120)), "stone", -1 if side < 0 else -2)
 				world.add_platform(World.rect_poly(Rect2(fx + side * 220 - 50, 20, 100, 280)), "stone", -3 if side < 0 else -4)
 				world.add_platform(World.rect_poly(Rect2(fx + side * 220 - 70, 6, 140, 18)), "wood", -3 if side < 0 else -4)
-			world.add_platform(World.rect_poly(Rect2(-200, 280, 400, 14)), "wood", -5)
+			if not world.world_toys:
+				world.add_platform(World.rect_poly(Rect2(-200, 280, 400, 14)), "wood", -5)   # (🎪 on: the drawbridge instead)
 			_decor(world, "tree", Vector2(-1350, land.call(-1350.0) + 6), 1.1)
 			_decor(world, "tree", Vector2(1350, land.call(1350.0) + 6), 1.0)
 			world.view_rect = Rect2(-1300, -500, 2600, 1000)
@@ -357,6 +370,19 @@ static func build(world: World, id: String) -> void:
 			world.view_rect = Rect2(-792, -386, 1584, 792)
 			world.spawn_points = [Vector2(0, 100)]
 			world.bounds = Rect2(-2000, -2600, 4000, 3800)
+	Setpieces.make(world)     # 🎪 World toys (if they're switched on)
+
+
+## 🎪 World toys on or off (the 🎪 switch; a friend's copy follows the host).
+## Off, the world is as it was before them (Battle Valley gets its plain
+## wooden bridge back).
+static func set_world_toys(world: World, on: bool) -> void:
+	world.world_toys = on
+	var has := world.setpieces != null and is_instance_valid(world.setpieces)
+	if on and not has:
+		Setpieces.make(world)
+	elif not on and has:
+		Setpieces.remove(world)
 
 
 ## Who's waiting for you when a world opens.
@@ -398,7 +424,7 @@ static func add_starters(world: World, id: String) -> void:
 			world.spawn_wiggly("bloop", Vector2(-500, 220))
 			world.spawn_wiggly("blaze", Vector2(-250, 220))
 			world.spawn_toy("beach_ball", Vector2(-100, 200))
-			Builders.ride(world, "boat", Vector2(1000, 280))
+			Builders.ride(world, "boat", Vector2(1650, 280))   # (out past the whale)
 			world.spawn_toy("firework", Vector2(-600, 260))
 		"moon":
 			world.spawn_wiggly("twinkle", Vector2(-200, 150))
@@ -436,6 +462,10 @@ static func add_starters(world: World, id: String) -> void:
 				world.spawn_fighter("stick", Vector2(-1100 + i * 50, 200), "yellow", "peaceful")
 			world.spawn_toy("barrel", Vector2(150, 260))
 			world.spawn_toy("barrel", Vector2(200, 260))
+			# metal for the 🧲 magnet crane to carry across
+			for i in 3:
+				world.spawn_toy("steel_ball", Vector2(-1400 + i * 36, 290))
+			world.spawn_toy("metal_beam", Vector2(-1330, 260))
 		"volcano":
 			world.spawn_fighter("viking", Vector2(-1250, 150), "red", "")
 			world.spawn_fighter("knight", Vector2(-150, 150), "blue", "")

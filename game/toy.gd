@@ -139,6 +139,8 @@ func shown_color() -> Color:
 
 
 func display_name() -> String:
+	if def.has("emoji"):
+		return "%s %s" % [def.emoji, def.name]   # (🎛️ the contraption kit)
 	if def.has("name"):
 		return String(def.name)
 	return {"wheel": "Wheel", "basket": "Basket", "envelope": "Balloon", "sail": "Sail", "seat": "Seat", "arm": "Arm"}.get(id, id.capitalize())
@@ -159,7 +161,7 @@ func is_on() -> bool:
 ## Part of a go-kart or monster truck that's switched on (it bowls fighters over).
 func driving() -> bool:
 	var ride = self if parent_uid == 0 else (world.things.get(parent_uid) if world else null)
-	return ride is Toy and String(ride.def.get("build", "")) == "car" and ride.is_on()
+	return ride is Toy and String(ride.def.get("build", "")) == "car" and (ride.is_on() and not Seats.driven(ride) or Seats.steering(ride))   # (🪑 a driver: when giving it gas)
 
 
 func update_freeze() -> void:

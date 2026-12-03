@@ -1,6 +1,6 @@
 # 🫧 Wiggle Works
 
-A physics sandbox and battle simulator made in **Godot 4.7**. Drop in **stick-figure soldiers, knights, ninjas, animals and dinosaurs**, give them swords, guns and armor, put them on teams and watch them fight. Blow everything up with grenades, C4, napalm and nukes, build platforms and forts, and dig lava pits and acid vats. There's also a **3D battlefield** you watch from above at an angle (isometric view), plus the squishy **Wigglies**, toys and machines, twelve worlds, stickers, and play together with friends on the same Wi-Fi.
+A physics sandbox and battle simulator made in **Godot 4.7**. Drop in **stick-figure soldiers, knights, ninjas, animals and dinosaurs**, give them swords, guns and armor, put them on teams and watch them fight. Blow everything up with grenades, C4, napalm and nukes, build platforms and forts, and dig lava pits and acid vats. There's also a **3D battlefield** you watch from above at an angle (isometric view), plus the squishy **Wigglies**, toys, machines and gadgets, twelve worlds with their own toys, 🧩 contraption puzzles, 🌊 a trap defense game, stickers, and play together with friends on the same Wi-Fi.
 
 It stays cartoony: no blood. Knocked-out fighters get X eyes and spinning stars.
 
@@ -32,9 +32,9 @@ On a Mac, the update button opens the download page instead. The updater only ev
 
 ### Title screen and ⚙️ Settings
 
-The title screen has two cards: **🫧 Playground** (**▶ Play** goes to the world named under it, or pick one of the 12 worlds) and **⚔️ 3D Battle**. **📂 Load** carries on with a saved playground. Esc or a click outside closes a pop-up. Arrow keys, Tab or a gamepad move between buttons, and Enter (or the pad's A) presses one.
+The title screen has two cards: **🫧 Playground** (**▶ Play** goes to the world named under it, or pick one of the 12 worlds) and **⚔️ 3D Battle**. The Playground card also has the **🎪 World toys** switch, **🌊 Trap Defense** and **🧩 Challenges** (see below). **📂 Load** carries on with a saved playground, and **📒 Stickers** shows how many you've got. Esc or a click outside closes a pop-up. Arrow keys, Tab or a gamepad move between buttons, and Enter (or the pad's A) presses one.
 
-**⚙️ Settings** is the same pop-up everywhere (**⚙️ Me** on the title screen, **⚙️** in the playground, **🔧 Settings** inside 3D Battle's ⚙️ Battle Rules): your name and color, 🔊 Sound, 🎵 Music, 🖥️ Full screen, 🔍 Button size (Small, Normal, Big, Huge), 📳 Screen shake for the playground, ✨ Smooth edges for 3D Battle (on to start with; turn it off if 3D is slow), and 🔄 Updates.
+**⚙️ Settings** is the same pop-up everywhere (**⚙️ Me** on the title screen, **⚙️** in the playground, **🔧 Settings** inside 3D Battle's ⚙️ Battle Rules): your name and color, 🔊 Sound, 🎵 Music, 🧩 Pop-off limbs for the playground (turn it off and pulled arms and legs only stretch), 🖥️ Full screen, 🔍 Button size (Small, Normal, Big, Huge), 📳 Screen shake for the playground, ✨ Smooth edges for 3D Battle (on to start with; turn it off if 3D is slow), and 🔄 Updates.
 
 🔊 Sounds come from where things are: left or right on screen, and in first person from where you're looking. A big battle never gets distorted, and the important sounds (a nuke, the victory tune, a sticker) are never cut off by gunfire.
 
@@ -61,13 +61,68 @@ Open the **Toy Box** (Tab) and pick **People**, **Animals** or **Dinos**. Before
 | 😱 Coward | Runs away when it's hurt (📣 CHARGE! makes even cowards brave) |
 | 🌼 Peaceful | Never starts a fight |
 
+**Fighters have feelings too:**
+- 👀 **Eyes:** fighters blink every few seconds. They look at who they're fighting, at a big BOOM, or at a toy whizzing past. Play a fighter and its eyes follow your mouse!
+- 🎉 **Cheering:** when a team wins a fight, the winners hop up and down, wave both arms and grin.
+- 🥶 **Brrr:** a fighter stuck in ice shivers in its ice block. On a snowy night everyone shivers now and then.
+- 💦 **Feelings:** scared fighters break out in a panic sweat. Angry ones squint, ready to go!
+- 🦘 **Squash and stretch:** fighters stretch tall when they jump and squash down when they land.
+- 💨 **Speed trail:** a fighter sent flying really fast leaves a few see-through copies behind it.
+
+**🎩 Style:** pick a fighter and press **🎩 Style**. Pick a 🎩 top hat, 👑 crown, 🧢 cap, 🎀 bow or 🥳 party hat, and a 🧣 scarf or 🦸 cape that flaps as they run. Tap the same one again to take it off.
+- 🐕 Dogs and dinosaurs can dress up too. A T-Rex in a crown!
+- 🪖 A hat pops a helmet off (it lands nearby to put back on). Put the helmet back on and it goes over the hat.
+- 👥 Your dressed-up fighters are saved, kept in your 📦 builds, and friends see them too.
+
 **Start the battle** with the **⚔️ button** at the top of the screen. Press it again to pause the fighting while you set things up. When only one team is left, it wins: 🏆 and confetti! 2D battles get the battle music. Swords swoosh, and blasts and big blows jolt the screen (📳 Screen shake in ⚙️ Settings says how much). When you play a fighter, big blows stop the game for a blink.
 
+- **📊 Tug-of-war bar:** during a fight, a bar under the top buttons shows which team is stronger. Watch it tip!
+- **💥 Knock-outs** pop up on the right, like "🦖 T-Rex KO!" or "🔌 Minefield ×3!". Traps get a gold border.
+- **🏆 Winner card:** when one team is left, it shows who won, the ⭐ MVP (most knock-outs), the knock-outs, 🔌 trap KOs, 💥 booms and how long it took.
+- **⏮ Rematch:** when you press ⚔️, the game remembers how everything was. After the fight, press **⏮** (top bar) or the big **⏮ Rematch** on the winner card, and everyone, every trap and every wire is back where it started. Change something and fight again! (↶ Undo brings back the battlefield the way the fight left it.)
+
 **What you can do with a fighter (click it to select it):**
-- **Play as it:** A/D to walk, W to jump, aim with the mouse, click or hold F to attack. Esc stops.
-- **Arm it:** drag a weapon or armor onto a person, or select the weapon and press **Give**. When a person gets back up with empty hands, they grab a weapon lying nearby.
-- Change its team or personality, revive it, resize, copy or delete it.
-- Grab and throw it. It goes floppy and gets back up a moment later, unless it was knocked out.
+- **Play as it:** see 🎮 Playing a fighter below.
+- **Arm it:** drag a weapon or armor onto a person ("🤝 Equip" shows who'll get it), or select the weapon and press **🤝 Give**. When a person gets back up with empty hands, they grab a weapon lying nearby.
+- Change its team or personality, revive it, 🫳 drop its weapon, resize, copy or delete it. **🤸 Flop** makes it go all floppy, **🧍 Stand** gets it back up, and **✂️** cuts its ropes, glue and nails.
+- Grab and throw it, pull it about and pose it: see 🤸 Grab, pull and pose below.
+
+### 🎮 Playing a fighter
+
+- Select one and press **🎮 Play** (or **C**). **A/D** walk, **W** (or Space) jumps, aim with the mouse, and click or hold **F** to attack. **⏹ Stop** (or Esc) hands it back.
+- A bar at the bottom shows your ❤️ health, your armor (⛑️ 🦺 🛡️) and when your weapon is ready again.
+- 🎯 A target shows where you aim, and a ring round it fills up when you can attack again.
+- 🏹 💣 Dotted lines show where an arrow or a grenade will land, even on the 🌙 Moon or 🙃 Upside Down! 🗡️ A faint arc shows how far your sword, hammer or bite can reach, and ✨ little sparkle ticks pop up where your hits land.
+- 📷 The camera peeks a little ahead toward where you aim.
+- Knocked out? You jump into the nearest teammate and keep going. If nobody is left on your team, press **💖 Revive** (or **R**) to get back up.
+- **🎮 Gamepad:** the left stick walks, the right stick aims, RT attacks and A jumps. Start plays the one you picked, and Back stops.
+
+### 🤸 Grab, pull and pose
+
+Fighters are like wooden toy action figures. No blood, ever!
+
+- ✋ Grab a fighter by a hand, a foot or the head: they dangle from it, kicking their legs and waving their arms (a soldier keeps shooting!). Let go and they scramble back up. Grab someone standing by an arm and they dig in and tug back for a moment before they tumble.
+- Throw them and they go floppy, then get back up a moment later (unless they were knocked out).
+- ⇧ Shift-drag a fighter to carry them somewhere still standing, weapon and all.
+- 🪢 Ropes, glue, hinges, springs and wires go on the arm or leg you let go on. Tie three 🎈 balloons to one foot and watch someone float away upside down! Tie their two wrists (or ankles) together and they stand there tied up.
+- 📌 Nail a hand or a foot to a wall or a Spinny Wheel and they hang there swinging. Click it again to pull the nail out.
+- ⏸ Pause, then drag an arm or a leg to pose it. Press play and they hold the pose for a moment.
+- 🧩 Pull an arm or a leg hard and it stretches like rubber (creak!). Pull more and it POPS off with stars and confetti. It's a real toy you can throw, glue or wave about, and after a little while it floats back and clicks in: CLICK-BOING! A War Hammer can knock one off too. (Turn off 🧩 Pop-off limbs in ⚙️ Settings and they only stretch.)
+- 🦵 Someone missing a leg hops along on the other one, and with one arm they can't hold a two-handed weapon like a rifle. A Medic puts the missing piece straight back.
+- ⚔️ Trip a fighter over or pick one up by the hand and they really grip their weapon: swords CLANG when they meet, a War Hammer knocks blocks and balls flying, and grabbing the sword YOINKs it out of their hand.
+- 🪖 A big bonk on the head knocks a helmet off. DING! Drop it on someone else to wear it (even a T-Rex!). Knock off a Knight's shield arm and the shield comes off too.
+- 🎯 Where a hit lands matters: on the head it's a BONK with dizzy stars, on the weapon arm they shake a sore hand (or drop their weapon), and on a leg they hop about on one foot. Band-aids show where it hurt, and a Medic sticks on glowing heart plasters.
+- 🤲 Falling past a ledge or a rope, fighters grab it with a hand, swing, and climb up.
+
+### 🐾 Beast tricks
+
+- 🦕 Knock a Brachiosaurus over and its long neck bends in three places, and its tail in two. Grab it by the head and the whole neck follows! Tie a rope to its head to hang a swing from it.
+- 🛝 Drop a fighter on a Brachiosaurus's long neck and they slide down it into the saddle on its back. Let go of a fighter or a Wiggly over the saddle and they ride along.
+- 🐕 Throw a ball near a dog: it runs after it, carries it back in its mouth and drops it by you.
+- 🦖 A T-Rex can CHOMP someone (or a go-kart!), shake them about and toss them sky-high. They come down seeing stars.
+- 🐘 An elephant's trunk grabs toys and fighters and throws them. Get an elephant wet (🌧️ rain!) and it sprays water that puts out fires.
+- 🦕 A Stegosaurus turns its back and whips its spiky tail: blocks and squads go flying. THWACK!
+- 🐾 Beasts' legs, tails, necks and wings can be grabbed and 📌 nailed, just like people's arms and legs.
 
 ### Weapons and armor
 
@@ -76,6 +131,7 @@ Open the **Toy Box** (Tab) and pick **People**, **Animals** or **Dinos**. Before
   - Guns: pistol, rifle, shotgun, machine gun, sniper rifle and laser blaster.
   - Others: bazooka (rockets), bow (arrows), flamethrower and a bag of grenades.
 - **🛡️ Armor:** helmet, body armor and shield. Each one blocks part of every hit.
+- **🎒 Things to wear** (in the Armor tab; drop one on a fighter): 🚀 Jetpack (whoosh, up! Playing someone, hold W or Space), 🪂 Parachute (pops open when you fall fast and floats you down) and 🟢 Bouncy Boots (jump much higher and land with a BOING).
 
 ### Explosives and hazards
 
@@ -88,7 +144,37 @@ Open the **Toy Box** (Tab) and pick **People**, **Animals** or **Dinos**. Before
 
 ### Platforms
 
-Pick the **🏗️ Platform** tool (**P**), choose wood, metal, stone or concrete, then **drag a rectangle** to build a platform. Explosions don't move platforms, but enough booms crack and break the ones you build (wood first, concrete last). The world's own forts and the walls of pits and tanks don't break. The Toy Box **Platforms** tab has ready-made pieces: small and big platforms, wall, tower, bunker and bridge. Erase a platform with the 🧽 Eraser.
+Pick the **🏗️ Platform** tool (**P**), choose a kind, then **drag a rectangle** to build a platform:
+- 🪵 Wood, 🔩 Metal, 🪨 Stone or 🧱 Concrete.
+- 🛝 **Ramp:** a slope things roll down. Drag up or down to tip it the way you want.
+- 🍬 **Bouncy Candy:** everything bounces off it. Boing!
+- 🧊 **Slippery Ice:** everyone slides right along. Wheee!
+- ⬆️ **One-Way:** jump up through it from below, then stand on top.
+
+Explosions don't move platforms, but enough booms crack and break the ones you build (wood first, concrete last). The world's own forts and the walls of pits and tanks don't break. The Toy Box **Platforms** tab has ready-made pieces: small and big platforms, wall, tower, bunker and bridge. Erase a platform with the 🧽 Eraser.
+
+## 🧩 Contraption Challenges
+
+Press **🧩 Challenges** on the title screen (on the 🫧 Playground card) and pick one of 12 short puzzles, from 🎯 Sky Hoop to ☄️ Meteor Shelter.
+
+- Each one gives you a goal and a **tray of parts** (it shows how many of each you have). Only tray parts can go in, and things with a 🔒 belong to the puzzle and can't be moved.
+- The world waits while you build. Press **▶ Go!** (or Space) and watch your contraption work!
+- **⏮ Try again** puts everything back to just before ▶ Go, and your parts stay where you put them. **🔄** starts over with a full tray. Stuck? Press **💡 Hint**.
+- ⭐ for solving it, ⭐⭐ for using only a few parts, and ⭐⭐⭐ for doing even better (the panel says how).
+- The first 3 are open, and every challenge you solve opens another one. Solving them all earns the 🧩 Puzzle Builder sticker, and ⭐⭐⭐ on every one earns 🌟 Star Tinkerer.
+- Playing together: the host picks the challenge, and friends put down parts from the same tray and can press ▶ Go too.
+
+## 🌊 Trap Defense
+
+Keep your 🏰 castle flag safe! Press **🌊 Trap Defense** on the title screen (on the 🫧 Playground card), pick a world (Battle Valley, Blank Canvas, Toy Room, Sunny Meadow or Dino Valley) and 🙂 Easy or 😤 Normal, then **▶ Start!**.
+
+- Enemies march (and fly) in from the right, one wave after another, and each wave is a bit tougher. Every 5th wave has a 👑 boss: a Giant, then a T-Rex, then a whole swarm of pterodactyls!
+- Open the **🛒 Shop** (or press Tab) to buy walls and ledges, traps (a landmine, a boom barrel, a 🔌 Minefield, a 🥊 Piston Puncher, a 🧲 Disarm Gate, a 🛸 UFO Abductor and a 🎪 Cannon Trap), defenders and Wiggly helpers. Click on your side of the dashed line to put them down.
+- ⬆️ Upgrade a wall or a ledge from wood to stone to concrete: it gets much harder to bash or blow up.
+- You get 🪙 coins for every enemy knocked out and for every wave you hold. Erase something before the next wave starts and you get your coins back. After a wave, it's yours for good.
+- The first wave comes by itself after a little time to build. **▶ Start!** (or **▶ Go!** between waves) brings the next one sooner.
+- If the flag falls it's 🏳️ "Flag down!": press 🔄 Try again. A run isn't saved, but your best wave is kept for each world (on Easy and on Normal), and holding 10 waves earns the 🏰 Fort Hero sticker.
+- Playing together on Wi-Fi? Friends share the coins and build with you, and the host starts the waves.
 
 ## ⚔️ 3D Battle
 
@@ -296,47 +382,79 @@ Each Wiggly is a soft jelly body that springs back into shape. Pull one too hard
 
 ## Toys (Toy Box)
 
-- **⚽ Balls:** beach ball, super bouncy ball, soccer ball, bowling ball, marble, steel ball.
+- **⚽ Balls:** beach ball, super bouncy ball, soccer ball, bowling ball, marble, steel ball, apple, and a snowball that gets bigger as it rolls downhill.
 - **🧱 Blocks:** wood block, long plank, brick, letter block, glass pane, ice cube, pillow, ramp, metal beam.
 - **⚙️ Machines:**
   - Power sources: battery, switch, big button, blinky timer.
   - Machines they power: lamp, bell, fan, magnet, motor wheel, rocket booster, propeller, conveyor belt, ball cannon, bubble maker.
+  - Moving parts: 📏 Piston (pushes out when powered), 🔓 Decoupler (lets go of what's glued to it), 📦 Toy Dispenser (drop a toy in the top, and power makes another one), 🎪 Circus Cannon (climb in, or feed it toys, then power it: BOOM!), 🌀 Portals (step into the blue one and pop out of the orange one), 🤸 Wide Trampoline (a big bounce), 🕳️ Gravity Vortex (a swirly hole that pulls things in) and 🔬 Grow/Shrink Gate (anything that goes through gets bigger, or smaller).
   - Spring pad (no power needed).
+  - **⚙️ Machine settings:** pick a Ball Cannon, Blinky Timer, Motor Wheel, Fan, Conveyor Belt or Rocket Booster and little buttons pop up under it. Make the cannon fire ⚽ bouncy balls, 🎳 bowling balls, 💣 grenades, 🎆 fireworks or 🫧 bubbles. Make the timer ⚡ fast, ⏱️ normal or 🐢 slow, and the others 🐢 gentle, ⚡ normal or 🔥 turbo. ↔ Reverse makes them go the other way (a fan sucks things in!).
+- **🎛️ Gadgets:** build your own machines!
+  - Sensors that send power down their wires: 🔴 Laser Tripwire (when someone crosses the beam), 👁️ Motion Sensor (when someone moves in front of it; it can watch for just one team) and 🎯 Bullseye (hit it with a ball, an arrow or a flying friend: DING!).
+  - Logic boxes: ⏱️ Delay Box (waits 1 or 2 seconds, then passes the power on), 🔄 Inverter (on becomes off, off becomes on) and 🔀 Toggle Switch (each bit of power flips it on, then off, then on...).
+  - 📡 Wireless Remote: press it (or power it) and every 📻 Receiver of the same color (red, blue or green) sends power. No wires needed!
+- **🏆 Games:**
+  - ⚽ **Soccer Goal:** put one at each end and a scoreboard pops up in the sky. Kick, push or drive any ball into the other team's goal for a GOAL! with a horn and a cheer. Balls coming in from behind just bounce off the net. Pick each goal's team color with the little buttons. "↩️ Ball to middle" sends the ball back for the next kick-off (or switch to "⚽ Ball stays").
+  - 🏀 **Basketball Hoop** (and a 🏀 Basketball): drop a ball through the rim from above. Swish! Get a few in a row and you're 🔥 on fire. Throwing it up from underneath doesn't count!
+  - 🏁 **Race Flags:** crossing the green flag starts the clock, and the checkered flag stops it. Race go-karts, Wigglies, fighters or balls, and try to beat the 🏆 best time. Switch the green flag to 📏 **Launch Meter** to see how far something flew and how fast it went. Try a catapult or a cannon!
+  - 🎳 **Bowling Pins:** ten pins in a row. Roll a bowling ball and see how many fall: STRIKE! ⭐ or SPARE! ✨. They set themselves back up (or press "🎳 Set up pins").
+  - The scores show on little signs right in the playground. They're saved with your playground, ↶ Undo works on them, and friends on Wi-Fi see them too.
 - **🎆 Booms:** confetti popper, firework, paint bomb, bubble bomb, glue bomb, freeze bomb, boom barrel, mega boom.
-- **🚗 Rides:** go-kart, monster truck, balloon, hot air balloon, hover saucer (with a tractor beam), sail boat.
-- **🛠️ Builds** (ready-made contraptions): see-saw (on an A-frame), catapult (a big motor wheel flings the ball), spinny wheel, rocket cart (flip its switch: it drives and the rockets fire), domino run, light show, and the 🔌 Battle Trap Builds: Minefield, Disarm Gate and UFO Abductor. In the Builds tab the 🔌 Battle Traps have their own heading and a 🔌 badge.
+- **🚗 Rides:** go-kart, monster truck, balloon, hot air balloon, hover saucer (with a tractor beam), sail boat, and the 🪑 Ride Seat (see below).
+- **🛠️ Builds** (ready-made contraptions): see-saw (on an A-frame), catapult (a big motor wheel flings the ball), spinny wheel, rocket cart (flip its switch: it drives and the rockets fire), domino run, light show, 🎪 Circus Show (hop in the cannon and press the remote: BOOM, onto the trampoline!), and the 🔌 Battle Trap Builds: Minefield, Disarm Gate, UFO Abductor and 🥊 Punch Trap (step on the plate and a big boxing glove goes POW!). In the Builds tab the 🔌 Battle Traps have their own heading and a 🔌 badge, and your own 🛠️ My Builds are at the top (see 📦 Builds of your own).
 - **Toys vs fighters:** the 🛸 saucer's tractor beam lifts fighters and dinos (big ones slowly). Fans and ✨ Big Wind blow fighters back (chickens tumble away, a T-Rex barely budges) and can blow them off platforms. The Bubble Maker floats people and small animals away in bubbles, and a Bubble Bomb catches everyone nearby, even a T-Rex; when the bubble pops they tumble down and get back up. Magnets drag fighters in metal armor over and yank metal weapons (swords, axes, hammers, guns, the bazooka) out of their hands; bows, spears, clubs and laser swords stay put. A Glue Bomb gums up everyone's feet. Heavy, fast things knock fighters over: bowling and steel balls, thrown blocks, catapult shots, bodies thrown by blasts, and a go-kart or monster truck that's driving. It mostly knocks them down and only hurts a bit. 💧 Water and 🌧️ Rain Shower make fighters wet: fire goes out (napalm too), but zaps hurt more. Click a fighter to see 🧊 frozen, 🫧 in a bubble, ⚡ zapped, 🍬 sticky, 💧 wet or 🔥 on fire next to its health.
-- **🔌 Battle traps:** wire a battery, switch, Big Button or Blinky Timer to a boom (C4, dynamite, landmine, barrels, grenade, cluster bomb, napalm, acid bomb, nuke, firework, the bubble/paint/glue/freeze bombs, mega boom, confetti popper) and power sets it off. A Big Button is a pressure plate, even nailed down, and nailed landmines, spring pads and conveyors still work. A nailed or wired hover saucer beams when it gets power. A Zappy zap sets booms off too. The ❓ Help has a 🔌 Traps and combos page.
+- **🔌 Battle traps:** wire a battery, switch, Big Button, Blinky Timer or a 🎛️ sensor to a boom (C4, dynamite, landmine, barrels, grenade, cluster bomb, napalm, acid bomb, nuke, firework, the bubble/paint/glue/freeze bombs, mega boom, confetti popper) and power sets it off. A Big Button is a pressure plate, even nailed down, and nailed landmines, spring pads and conveyors still work. A nailed or wired hover saucer beams when it gets power. A Zappy zap sets booms off too. The ❓ Help has a 🔌 Traps and combos page.
 
-The Toy Box also has the fighter tabs (People, Animals, Dinos), Weapons, Armor, Hazards and Platforms, described above. The tabs are pictures (hover for the name), with 🫧 Wigglies first. Type in **🔍 Find...** to find anything by name in every tab (3D Battle's Toy Box has it too). Team colors have a letter (R, B, G, Y, 🐾 Wild). The card you're placing glows gold.
+The Toy Box also has the fighter tabs (People, Animals, Dinos), Weapons, Armor, Hazards and Platforms, described above, and 🕘 Recent (what you put down last). The tabs are pictures (hover for the name), with 🫧 Wigglies first. Type in **🔍 Find...** to find anything by name in every tab (3D Battle's Toy Box has it too). Team colors have a letter (R, B, G, Y, 🐾 Wild). The card you're placing glows gold.
+
+**⚡ Play Ideas:** click **⚡** next to 🔍 Find for 18 ready-made battles and toy scenes (Army Clash, Dino Attack, Trap Alley, Nuke Party, Zoo Day...). Pick one and it's set up right in the world you're in (a few need a bigger world). The battles wait for you to press ⚔️, and ↶ Undo brings your playground back.
+
+### 🪑 Ride seats
+
+- The **🪑 Ride Seat** (in Rides): glue it onto anything (a plank, a rocket, a bunch of balloons!) and it becomes a ride. Go-karts, monster trucks, boats, saucers and balloons already have a seat.
+- Drop a Wiggly or a fighter next to an empty seat and *click*, they buckle in. Riders hold on through bumps and flips (cartoon seat belts!). A really big crash throws them out. Whoa!
+- 🎮 Play the ride (or its rider) to drive it: **A/D** drive, and **W** (or Space) hops, boosts, flies up or lights the burner (**S** goes down).
+- Press **H** to honk. Every ride has its own sound: BEEP BEEP, HOOONK, BLEEP BLOOP...
+- Press **F** to fire anything wired or glued to your ride, like a cannon on your go-kart.
+- Press **⏏️ Hop off** (or B on a gamepad) to climb out.
+- Fighters drive toward their enemies all by themselves. Wigglies just sit back and enjoy the ride.
+- Saves, undo and 📦 builds keep everyone in their seats.
 
 ## Tools
 
 | Key | Tool | What it does |
 |---|---|---|
-| 1 | ✋ Grab | Drag and throw. Double-click a toy to use it. Hold Shift to move a whole Wiggly. |
+| 1 | ✋ Grab | Drag and throw. Double-click a toy to use it. Hold Shift to move a whole Wiggly, or to carry a fighter standing up. |
 | 2 | 🧴 Glue | Drag from one thing to another to stick them together |
 | 3 | 📍 Hinge | Joined, but free to spin (great for wheels and see-saws) |
 | 4 | 🪢 Rope | Tie things together |
 | 5 | 🌀 Spring | A bouncy connection |
-| 6 | 🔌 Wire | Battery, switch, button or timer → machines. Power flows through wires, and an off switch blocks it. |
+| 6 | 🔌 Wire | Battery, switch, button, timer or 🎛️ sensor → machines. Power flows through wires, and an off switch blocks it. |
 | 7 | 🎨 Paint | Pick a color, then click things |
 | 8 | 🔍 Resize | Click to grow, Shift-click or right-click to shrink |
-| 9 | 📌 Nail | Nail a toy in place |
-| 0 | 🧽 Eraser | Click or drag over things (and platforms) |
-| P | 🏗️ Platform | Drag a rectangle to build a platform |
+| 9 | 📌 Nail | Nail a toy in place, or a fighter's hand or foot to what's behind it. Click again to pull the nail out. |
+| 0 | 🧽 Eraser | Click or drag over things (and platforms). ✂️ Swipe it across a rope, spring or wire to snip just that one, even up in the air. |
+| P | 🏗️ Platform | Drag a rectangle to build a platform (see Platforms) |
+| M | 🪄 Magic Wand | Hold the mouse to swirl things into a whirlpool. Right-click (or hold Shift) to blast them all away. People get swept off their feet, but nobody gets hurt. |
+
+- ✨ Whatever is under the mouse glows. With the Eraser it glows red. With the Wire tool, batteries and switches glow gold and things you can power glow green.
+- 🪢 Dragging something shows a wobbly band: the harder you pull, the more it stretches. When a Wiggly is about to pop in two, the band goes dotted and starts to throb.
+- ↻ ⤡ Pick a toy and drag its blue knob to turn it (hold Shift to snap) or its yellow knob to make it bigger or smaller. ↶ Undo takes it back.
 
 **More keys:**
 - **Tab:** Toy Box
 - **Space:** pause
 - **G:** slow motion
+- **C:** play as the selected Wiggly or fighter (C or Esc stops)
 - **F:** use the selected toy, or attack while playing as a fighter
 - **Q / E:** rotate
-- **R:** flip
-- **N:** nail
+- **R:** flip (playing a fighter that's knocked out: 💖 Revive)
+- **N:** nail (on a fighter: pull out its nails)
 - **Delete:** remove
 - **Ctrl/Cmd+Z:** undo
-- **H:** help
+- **Ctrl/Cmd+C, Ctrl/Cmd+V:** copy and paste
+- **H:** help (driving a ride: honk)
 
 Move the camera with **WASD**, by dragging empty space, or by right-dragging. Scroll or pinch to zoom.
 
@@ -344,29 +462,41 @@ Move the camera with **WASD**, by dragging empty space, or by right-dragging. Sc
 
 **💾 (top bar):** 6 slots, each with a picture of your playground, its name (✏️ to rename) and when you saved it. Saving over a slot asks "Sure?" first. The save from older versions moves into slot 1.
 
+### 📦 Builds of your own
+
+- **📦 Pick lots at once:** hold Shift and drag a box round things on empty ground. Everything inside (and everything joined to it) gets a ring.
+- **Move them together:** drag any one of the picked things and the whole lot follows, glue, hinges and all. 🗑 Delete (or the Delete key) takes them all away, and one ↶ Undo brings them all back.
+- **📋 Copy and paste:** press 📋 Copy (or Ctrl+C), then Ctrl+V. A see-through copy follows the mouse; click to put it down. Glue, ropes, wires and paint come too.
+- **📦 Save Build:** pick a contraption (click one of its parts, or box a group) and press 📦 Save Build. It's kept as "My Build 1", "My Build 2"... with a little picture.
+- **🛠️ My Builds:** your saved builds are at the top of 🧸 Toy Box → 🛠️ Builds, and 🔍 Find finds them by name. ✏️ gives one a new name, and 🗑 asks first before throwing it away.
+- **True-size ghosts:** putting down any build (yours, a ready-made one, a trap or a ride) shows a see-through ghost at its real size, standing on the ground right where it will land. Fighters in it wear the team color you picked.
+- **👥 With friends:** your builds work over Wi-Fi too. The host checks a friend's build first, so a broken one can't spoil the game.
+
 ## Worlds and magic
 
-**Worlds:**
-- 🌼 Sunny Meadow
-- 🧸 Toy Room
-- 🍭 Candy Canyon (bouncy ground)
-- ❄️ Frosty Peaks (slippery slopes)
-- 🏝️ Splash Lagoon (sea and pier)
-- 🌙 Moon Garden (low gravity, at night)
-- ☁️ Cloud Kingdom (floating islands)
-- 🏰 Battle Valley (two forts and two armies; press ⚔️ to start)
-- 🧪 Acid Factory (catwalks, acid vats, conveyor, barrels)
-- 🌋 Volcano (lava lake, and an erupting volcano that throws meteors)
-- 🦕 Dino Valley (ferns and dinosaurs)
-- 📐 Blank Canvas
+**Worlds:** every world has its own 🎪 **world toys** built in. Click them, or drop things on them, and see what they do! The **🎪 World toys** switch (in the 🌍 Worlds drawer, or on the title screen) turns them all off.
+- 🌼 **Sunny Meadow:** drop things on the windmill's sails for a ride up high, and shake the apple trees for apples.
+- 🧸 **Toy Room:** a giant floor piano plays a note for everything that lands on it, and a jack-in-the-box goes POP!
+- 🍭 **Candy Canyon** (bouncy ground): get gumballs from the gumball machine and spin the peppermint pinwheels.
+- ❄️ **Frosty Peaks** (slippery slopes): ride the ski lift up the mountain, then click the snow pile for snowballs that get BIGGER as they roll.
+- 🏝️ **Splash Lagoon** (sea and pier): BOING off the diving board, and watch out when the friendly whale spouts!
+- 🌙 **Moon Garden** (low gravity, at night): float up out of the craters and hop on drifting asteroids.
+- ☁️ **Cloud Kingdom** (floating islands): ride the wind, slide down the rainbow and bounce off the poof clouds.
+- 🏰 **Battle Valley** (two forts and two armies; press ⚔️ to start): pull a lever to raise the drawbridge, knock down the battlements and fire the catapults (the same for both armies).
+- 🧪 **Acid Factory** (catwalks, acid vats, conveyor, barrels): a magnet crane, a crusher and a crate chute.
+- 🌋 **Volcano** (lava lake, and an erupting volcano that throws meteors): ride the hot air up, and hop across the obsidian stepping stones.
+- 🦕 **Dino Valley** (ferns and dinosaurs): tap the eggs (or keep them warm) to hatch baby dinos, but stay out of the tar!
+- 📐 **Blank Canvas:** distance flags, and a speed sign that shows how fast things zoom past.
+
+**📋 Play Checklist:** every world has 3 things to try (like "Bounce something on the Spring Pad" or "Make the Brachiosaurus grumpy"). They tick themselves when you do them, and all 3 earn that world's star sticker. The card sits on the left; click it to fold it up.
 
 **✨ Magic:** Party Time, Ball Rain, Big Wind, Rain Shower, Snow Day, Wobble Quake, Float Away, Rainbow Paint, Airstrike, Artillery, Meteor Shower and Heal Everyone.
 
 **Gravity:** Normal, Moon, Zero-G, Upside Down and Heavy.
 
-**🌙 Day/night:** at night, lamps, saucers and fireworks glow, and lava, fires, fighters on fire, Zappy, Blaze, Twinkle and laser swords light up the dark.
+**🌙 Day/night:** night fades in gently, with fireflies and moonlit clouds. At night, lamps, saucers and fireworks glow, and lava, fires, fighters on fire, Zappy, Blaze, Twinkle and laser swords light up the dark. Day or night, trees bend in the wind and splashes make ripples.
 
-**📒 Stickers:** 28 goals to earn, such as popping a Wiggly in two, winning a big battle, setting off a nuke, or putting a T-Rex in the playground. 3D Battle has its own: 🏆 Victory!, ✈️ Ace Pilot (3 knock-outs while flying), 🧨 Tank Buster, 📜 History Buff (finish 3 different History battles) 👀 First-Person Hero (win while playing in first person) and 🧩 Puzzle Master (solve every Army Puzzle). It also gives General, 🦸 Hero (5 knock-outs while you play a person, on foot or on horseback), Big Bada Boom, Boom Boom Boom and 🤝 Better Together. Stickers that count something show how far you've got (3 / 10). Two new stickers at once take turns.
+**📒 Stickers:** 43 to collect. There are goals such as popping a Wiggly in two, winning a big battle, setting off a nuke, or putting a T-Rex in the playground; a star for each world's 📋 Play Checklist; 🏰 Fort Hero for 🌊 Trap Defense; and 🧩 Puzzle Builder and 🌟 Star Tinkerer for 🧩 Contraption Challenges. 3D Battle has its own: 🏆 Victory!, ✈️ Ace Pilot (3 knock-outs while flying), 🧨 Tank Buster, 📜 History Buff (finish 3 different History battles), 👀 First-Person Hero (win while playing in first person) and 🧩 Puzzle Master (solve every Army Puzzle). It also gives General, 🦸 Hero (5 knock-outs while you play a person, on foot or on horseback), Big Bada Boom, Boom Boom Boom and 🤝 Better Together. Stickers that count something show how far you've got (3 / 10). Two new stickers at once take turns.
 
 ## Play together
 
@@ -375,6 +505,7 @@ Everyone needs Wiggle Works on their own computer (Mac or Windows), on the **sam
 1. One person clicks **👥 Play Together → Host**. You can do this from the title screen or during a game, and you keep your current playground.
 2. Friends click **👥 Play Together** and pick the host's playground from the list. They can also type the address the host's panel shows.
 3. Everyone shares one playground. You'll see each other's cursors and names, what they're dragging, and who's playing as which Wiggly or fighter. Fighters, platforms and pits all show up for everyone, and friends can 💖 Revive fighters too. Say hi with emotes.
+4. Friends see the 📊 tug-of-war bar, the knock-outs and the 🏆 winner card. Playing a fighter, they get their own play bar, target and dotted lines, and they can drive rides too. If the host lets friends change things, they can press ⏮ Rematch or pick a ⚡ Play Idea. (🧩 Challenges and 🌊 Trap Defense work together too: see their sections.)
 
 The host can untick **"Friends can change the world, clear everything and undo"** so nobody wipes the playground by accident. If your games are different versions, it says "Your friend has a different version: update both games."
 
@@ -385,7 +516,7 @@ The first time you host, your computer may ask whether to allow incoming network
 ### Run the tests
 
 ```bash
-tools/run_tests.sh               # every suite (about 14 minutes)
+tools/run_tests.sh               # every suite, 29 of them (about 30-40 minutes)
 tools/run_tests.sh b3more net    # just these
 ```
 
@@ -393,6 +524,19 @@ A suite fails if it exits with an error, runs out of time, never prints its summ
 - **core** covers the worlds, Wiggly jelly physics, split and merge, power, booms, freezing, undo, saves, and every toy, Wiggly special, magic spell and gravity setting. It also checks world pieces surviving Clear, glue and hinges holding, dragging while paused, lava not floating things, and animated toys moving. It also checks that the world's lists of fighters, toys and Wigglies stay right as things come and go (undo, loading a save, a friend's copy), and that loading a save whose numbers clash with what's already there leaves no stray pieces. It also checks blinking toys, nailed-down machines, every ready-made build whole and working, undo for small changes, ropes and straining Wigglies, and the 6 💾 save slots (written safely, and a save cut off half-way is still found).
 - **toyfight** covers toys and Wiggly powers against fighters: zaps (chains, wet and metal), fire, water and rain, ice (thawing, smashing), ground pound, Gummy and glue, big Wigglies, the saucer beam, fans, bubbles, magnets (weapons yanked loose), wired traps and pressure plates, heavy things bowling armies over, how a friend's screen shows it, and a 100-fighter speed check. It also checks wet fighters in fire, the monster truck smashing ice, toys hitting knocked-down fighters, the wired saucer, combos, the pterodactyl and Brachiosaurus, laser swords batting shots back, sword swooshes, screen jolts, hitstop and night lights.
 - **fight** covers every fighter spawning and standing, giving weapons and armor, a red-vs-blue battle finding a winner, blasts throwing people (who then get back up), lava, platforms, personalities (defend, peaceful, coward), saving and loading, and the nuke. It also checks Revive healing one fighter, armor not stacking, paused swings, gunners reloading, no spinning ragdoll limbs, held weapons, two shooters with a wall between them not just standing there, and 📣 CHARGE! ending a stand-off. It also checks knocked-out fighters coming to rest in a heap (still, X eyes showing, never hanging in mid-air) while blasts, dragging, gravity, fans, Revive and erasing the ground under them still move them. It also checks the ground's collision being cut into upright slices, a limb or dropped weapon the physics throws thousands of pixels in one step being put back, a torn-off arm going back on, things shoved deep into the ground popping back out on top (also on a seam), and a big battle where nobody gets flung out of the world. And it checks the 📣 CHARGE! fixes, guards, snipers on towers, frozen, wet or burning fighters being saved, platforms breaking, and fighters standing still not being drawn over and over.
+- **battle2d** covers 2D fights as a game: ⏮ Rematch (the playground exactly as it was, twice in a row, and a tidy undo list), the tug-of-war bar, the KO feed (trap KOs too), the 🏆 winner card's numbers, every ⚡ Play Idea in every kind of world, every world's 📋 Play Checklist (all 36 things, done for real) and its stickers, and the bar, feed and card on a friend's screen.
+- **playas** covers playing a 2D fighter: the play bar (health, armor, weapon, ⏹ Stop and 💖 Revive, at every 🔍 button size), the aiming help (the reticle, the throw arc landing where a real arrow or grenade does in any gravity, Upside Down too, the reach arc and hit ticks), the camera's look-ahead, a gamepad, tough spots (resized, frozen, carried, knocked out), no work at all when nobody is playing, and a friend getting all of it on their own screen.
+- **limbs** covers fighters' limbs (the awake ragdoll): grabbed by a limb they dangle and kick (a Knight digs in and tugs back first) and get back up, ⇧ Shift-drag carrying someone whole, links and 📌 nails on one limb (standing, falling, getting up, saved, loaded and on a friend's screen), balloons floating someone off by a foot, fighters tied to themselves, ⏸ posing, 🤸 Flop / 🧍 Stand and ✂️ on the fighter bar, getting up on the ceiling in Upside-Down gravity, only so many awake ragdolls at once, and 40 fighters yanked about, tied together and dropped in a heap without anything flying apart. It also checks the 🧩 limb tricks: stretching and popping off (and 🧩 Pop-off limbs off), hopping on one leg, a Medic and a War Hammer, a real grip on a weapon (CLANG, YOINK), helmets and shields coming off and going on someone else (a T-Rex), hits on the head, the weapon arm and the legs, band-aids and heart plasters, catching a ledge or a rope, the 🚀 jetpack, 🪂 parachute and 🟢 bouncy boots, a friend's screen, and limbs yanked off 20 fighters, swords clashing and helmets flying without anything flying apart.
+- **beasts** covers beasts' jaws, necks, trunks, tails, legs and wings: a Brachiosaurus's three-piece neck (a rope from its head, sliding down it, riding in its saddle), 🐕 fetch, 🦖 chomp, shake and toss (a go-kart too), 🐘 the trunk and the water jet putting out a fire, 🦕 the tail whip, grabbing and nailing legs and wings, a friend's screen, saving while a dog carries a ball, standing beasts staying one cheap body, and 10 Brachiosauruses yanked by the head and 10 stegosauruses whipping in a pile without anything flying apart.
+- **tools** covers the 2D tools: the machine setting pills (and the settings at work), ✂️ snipping with the Eraser, the 🪄 Magic Wand, the platform brushes (🛝 🍬 🧊 ⬆️), hover rims, the drag tether, the ↻ / ⤡ handles, and all of it with a friend over Wi-Fi.
+- **builds** covers 📦 Shift-drag box picking, moving and deleting a picked group (one ↶ Undo), 📋 copy and paste (links and all), 🛠️ My Builds (saving and loading a linked car and a trap, names, ✏️ renaming, 🗑 with a "sure?", 🔍 finding one, the Toy Box cards), the true-size ghosts, no slowdown, and putting a build down from a friend's screen (bad ones turned away, ↶ Undo).
+- **machines** covers the 🎛️ contraption kit: the sensors, logic boxes, Wireless Remote and Receivers, and the moving parts (Piston and the 🥊 Punch Trap, Decoupler, Toy Dispenser, Circus Cannon, Portals, Wide Trampoline, Gravity Vortex, Grow/Shrink Gate), wired chains, the old power toys driving the new ones, the limits on how many, pills, undo, ⧉ copies, saves, a friend's screen and the pictures.
+- **minigames** covers the 🏆 Games tab: ⚽ Soccer Goals and their scoreboard, the 🏀 Basketball Hoop, 🏁 Race Flags and the 📏 Launch Meter, and 🎳 Bowling Pins. It checks scoring (and not scoring from behind or below), the pills, saves, undo, a 📦 build, a friend's screen, the pictures and cheers, and a game left alone hardly looking around.
+- **rides** covers 🪑 Ride Seats: a Wiggly and a fighter buckling in and staying in through bumps and a flip, ⏏️ Hop off, a big crash and a knock-out letting them out, driving every ride (A/D, W), honking, firing a wired cannon, a fighter driving at its enemy, saving, loading and undo, a 📦 build keeping its seat (and rider), empty seats costing nothing, and a friend driving. (In **rides** and **playas**, the friend part is skipped if another copy of the game has the network port.)
+- **charm** covers how fighters look and feel: blinking (each on its own beat), eyes following their target, a boom or your mouse, cheering after a win (weapons stay in hand), shivering in ice and on snowy nights, sweat and squints, squash and stretch (the real jump unchanged), speed trails, 🎩 Style hats, scarves and capes (a hat popping a helmet off, undo, saves, copies, 📦 builds, a dog in a top hat), a friend's screen, and nothing being redrawn when it doesn't need to be.
+- **worlds** covers every 2D world's 🎪 World toys doing their thing (the floor piano plays, the whale spouts, the ski lift carries, eggs hatch...), the 🎪 switch, saves, undo and old saves, a friend's screen, Battle Valley staying mirror-fair, and the living touches (night fading in, plants bending in the wind, ripples).
+- **challenges** covers 🧩 Contraption Challenges: every challenge solved by its scripted solution (tray parts put down with the same commands a player's clicks send) and not by doing nothing, the puzzle's own 🔒 things, the tray's counts, ⭐ stars, saved progress, unlocking and the stickers, the panel, the cards and the title screen's picker, and a friend helping with the same tray. `CH=hoop,lava godot --headless --path . -- --test=challenges` solves just those.
+- **defense** covers 🌊 Trap Defense: the waves (bigger and tougher, a boss every 5th, marching and flying in from the right), the 🛒 shop and 🪙 coins (bounties, the wave bonus), ⬆️ upgrades, every shop item, the 🏰 flag getting hurt and falling (🔄 Try again), coin tricks that don't work (selling back, erasing and buying again, hands on the enemies, free stuff), runs starting fresh, a scripted defense holding several waves five times over, wave 15 running smoothly, the title screen's pop-up, the best wave and the 🏰 sticker, and a friend's screen.
 - **battle** (3D Battle) covers spawning every fighter on every map, fights, explosions, getting up, chain reactions, mines and buildings, lava and acid, every mood, the nuke, every scenario, the HUD, and a 150-fighter speed check. It also checks no jumping in mid-air, melee reach (no healing hits, nothing far overhead), hazard and burn damage following the rules, shots flying past teammates, projectiles following the Gravity rule, and the effects pool. It also checks the fighters' map that speeds up big battles: every fighter still picks the same enemy, keeps away from the same neighbours and heals the same friend as when it looked at every fighter (archers on towers too), helicopters and planes pick their enemy with one look at everyone, and clearing everyone away empties the map. It also checks the 🧠 fighters' tactics and 🔥 burning wood.
 - **b3menu** covers the 📜 pop-up's 🎯 Ready-made tab (every battle sets up on its map and waits for Fight!; nuke and C4 go off after Fight!), the 🏆 scoreboard (numbers, top 3, keeping up after the win, a friend's copy, made-up lines ignored, who gets the knock-outs), the 3D stickers (🦸 Hero on horseback too, and how far you've got), and the title screen's Sticker Book fitting and scrolling. It also checks the 3D HUD: pop-ups and the dimmed battlefield behind them, keys, help, 🔧 Settings, team letters, the Toy Box search, "Are you sure?" questions, the tool dock, and everything fitting at 1280×720.
 - **b3powers** covers the right-click powers (which fighter gets which, what each does, cooldowns, friends' powers, block or swing, the gorilla in first person, powers in mid-air, the scope view ending when you're knocked down), the cooldown pill and ring, the reload bar, and ⇥ Tab jumping to the next teammate (skipping ones lying down or crashing).
@@ -420,7 +564,7 @@ Every suite extends `tests/test_base.gd` (TestBase): `check()` and `finish()` (t
 Three more speed checks for huge battles. None of them is part of the suite:
 - `godot --headless --path . --fixed-fps 60 -- --test=b3bench` times a 375-unit 3D battle: four armies of 90, tanks, jeeps, a helicopter, a plane, archers on a tower and a bridge, mines and barrels. It prints the average, 99th-percentile and worst physics step every 5 seconds, split into scripts, physics and `_process`. `--bench=big` times the 150-fighter Huge Battle instead; `--secs=`, `--size=` and `--map=` change it. On a busy computer the milliseconds jump about. On a Mac, put `/usr/bin/time -l` in front and compare "instructions retired", which hardly changes between runs.
 - `godot --path . -- --test=b3render` (needs a window) measures how much 3D Battle draws: draw calls, objects, triangles, nodes, materials, and frame and render times. It covers the Huge Battle, 400 fighters, the Tank Line, the Air Show, farmland, rain, snow and first person. `--scene=big,fp` picks scenes; `--out=FILE.json` saves the numbers. `godot --path . --fixed-fps 60 -- --test=b3render --shots=DIR [--only=ko,wreck]` takes seeded screenshots that come out the same every run, for comparing two versions pixel by pixel; `koflash` (animals, dinosaurs, a rider and a King hit just before going down) and `wade` (fighters splashing through the beach's shallows) are among them.
-- `godot --headless --path . --fixed-fps 120 -- --test=bench2d` times a big, busy 2D scene: 160 fighters in Battle Valley with toys, Wigglies, fans, magnets, a saucer, cars, wired machines, ropes, a water tub, rain, wind, powers and bombs. It prints the physics step (scripts and engine) and each frame's `_process` and drawing. Every run plays out the same battle, and the **fingerprint** it prints changes only if the game behaves differently. It also says how many things left the world, and how many were thrown miles out in a single step (that should be 0). `--calm` is just the battle; `--ko` starts with everyone knocked out in heaps (the report says how many lie still); `--prof` splits the world's step; `--fighters=N`, `--secs=S`, `--seed=N`, `--world=ID` and `--shot=file.png` (without `--headless`) change it.
+- `godot --headless --path . --fixed-fps 120 -- --test=bench2d` times a big, busy 2D scene: 160 fighters in Battle Valley with toys, Wigglies, fans, magnets, a saucer, cars, wired machines, ropes, a water tub, rain, wind, powers and bombs. It prints the physics step (scripts and engine) and each frame's `_process` and drawing. Every run plays out the same battle, and the **fingerprint** it prints changes only if the game behaves differently. It also says how many things left the world, and how many were thrown miles out in a single step (that should be 0). `--calm` is just the battle; `--ko` starts with everyone knocked out in heaps (the report says how many lie still); `--toys` puts the world's 🎪 World toys in (they're left out otherwise, so the numbers stay comparable with runs from before there were any); `--prof` splits the world's step; `--fighters=N`, `--secs=S`, `--seed=N`, `--world=ID` and `--shot=file.png` (without `--headless`) change it.
 
 ### Build for other computers
 
@@ -447,7 +591,7 @@ python3 tools/gen_audio.py    # all the sound effects + the music loops (or name
 python3 tools/gen_icon.py     # needs Pillow
 ```
 
-Sounds and music are synthesized by the script, with no downloads or outside sound files. There are four music loops: the title tune, a calm one for the 2D sandbox, a getting-ready march for setting up a 3D battle (and between 🌊 waves) and a bouncy battle tune. The music crossfades from one to the next. Each loop file has a short copy of its end before it and of its start after it, and its loop points written in the file, so Godot plays it round with no click.
+Sounds and music are synthesized by the script, with no downloads or outside sound files. There are four music loops: the title tune, a calm one for the 2D sandbox, a getting-ready march for setting up a 3D battle (and between 🌊 waves) and a bouncy battle tune (also for the waves of the 2D 🌊 Trap Defense). The music crossfades from one to the next. Each loop file has a short copy of its end before it and of its start after it, and its loop points written in the file, so Godot plays it round with no click.
 
 ### Screenshots
 
@@ -475,10 +619,10 @@ Every screenshot (`--shot`, b3render, uishots and bench2d) turns the game's HDR 
 
 | Folder | What's in it |
 |---|---|
-| `autoload/` | `Catalog` (every Wiggly, toy, world, spell and sticker, and what 2D and 3D Battle share: the teams' order and names, the personalities, fighter names), `Settings` (name, color, sound, stickers, and 3D progress: puzzle and History stars and the 🌊 best wave; saved through a `.tmp` file so a crash can't break it), `Sfx` (sound effects, voices and the music for each mode), `Updater` (🔄 updates from GitHub Releases) |
-| `game/` | `world.gd` (the playground: its state, spawning, the lists of things, impacts and the physics step), `world_terrain.gd` (platforms and pools), `world_links.gd` (glue, hinges, ropes, springs, wires and power), `world_powers.gd` (Wiggly powers), `world_magic.gd` (magic spells), `world_commands.gd` (every command, and grabbing), `world_save.gd` (saving, loading and undo), `fighter.gd` (people and beasts: standing body, ragdoll, weapons, damage, and everything that runs every step), `fighter_ai.gd` (who to go after, aiming and attacking), `fighter_status.gd` (ice, bubbles, zaps, goo, shoves, bounces and warps), `fighter_ragdoll.gd` (building the ragdoll and lying still), `combat.gd` (bullets, blasts, hazards, who won), `wiggly.gd` (soft-body jelly), `toy.gd`, `toy_logic.gd` (what each toy does), `link.gd` (glue, hinge, rope, spring, wire), `builders.gd`, `worlds.gd`, `ground.gd`, `game.gd` (input and tools), `saves.gd` (six save slots, saved safely) |
-| `view/` | `art.gd` (all toy and Wiggly drawing), `fighter_art.gd` (people, animals, dinosaurs), `effects.gd` (particles, pops, lights, shake), `night_lights.gd` (what glows at night), backdrop, water/lava/acid, links, camera, previews |
-| `ui/` | HUD, toy-box cards, title menu, `settings_panel.gd` (the ⚙️ Settings pop-up), `sticker_book.gd` (📒 the Sticker Book), `saves_panel.gd` (💾 the save slots), Play Together panel, UI kit |
+| `autoload/` | `Catalog` (every Wiggly, toy, gadget, game, world, spell and sticker, and what 2D and 3D Battle share: the teams' order and names, the personalities, fighter names), `Settings` (name, color, sound, 🧩 Pop-off limbs, 🎪 World toys, stickers, 2D progress: 📋 checklist ticks, 🧩 challenge stars and 🌊 Trap Defense's best waves, and 3D progress: puzzle and History stars and the 🌊 best wave; saved through a `.tmp` file so a crash can't break it), `Sfx` (sound effects, voices and the music for each mode), `Updater` (🔄 updates from GitHub Releases) |
+| `game/` | `world.gd` (the playground: its state, spawning, the lists of things, impacts and the physics step), `world_terrain.gd` (platforms and pools), `world_links.gd` (glue, hinges, ropes, springs, wires and power), `world_powers.gd` (Wiggly powers), `world_magic.gd` (magic spells), `world_commands.gd` (every command, and grabbing), `world_save.gd` (saving, loading and undo), `fighter.gd` (people and beasts: standing body, ragdoll, weapons, damage, and everything that runs every step), `fighter_ai.gd` (who to go after, aiming and attacking), `fighter_status.gd` (ice, bubbles, zaps, goo, shoves, bounces and warps), `fighter_ragdoll.gd` (building the ragdoll and lying still), `combat.gd` (bullets, blasts, hazards, who won), `wiggly.gd` (soft-body jelly), `toy.gd`, `toy_logic.gd` (what each toy does), `link.gd` (glue, hinge, rope, spring, wire), `builders.gd`, `worlds.gd`, `ground.gd`, `game.gd` (input and tools), `saves.gd` (six save slots, saved safely), `world_battle.gd` (2D fights: ⏮ Rematch, the KO feed and the 🏆 winner card's numbers), `world_tools.gd` (✂️ snipping and the 🪄 Magic Wand), `tool_kit.gd` (how the tools feel: hover rims, the drag tether, the ↻ / ⤡ handles), `fighter_rig.gd` (the awake ragdoll: dangling, digging in, posing, getting up), `fighter_tricks.gd` (🧩 limb tricks and 🎒 things to wear), `beast_parts.gd` and `beast_ai.gd` (beasts' necks, tails, jaws and trunks, and what they do with them), `play_aim.gd` (the sums for 🎮 aiming and the play bar), `toy_kit.gd` (🎛️ gadgets and the moving parts), `minigames.gd` (🏆 Games), `seats.gd` (🪑 Ride Seats and driving), `blueprints.gd` (📦 builds as data, and 🛠️ My Builds) and `build_tools.gd` (box picking, copy and paste, ghosts), `setpieces.gd`, `set_piece.gd` and `setpiece_kinds.gd` (🎪 World toys), `scenarios.gd` (⚡ Play Ideas and the screenshot scenes), `checklist.gd` (📋 Play Checklists), `challenges.gd` (🧩 Contraption Challenges), `defense.gd` (🌊 Trap Defense) |
+| `view/` | `art.gd` (toy and Wiggly drawing), `fighter_art.gd` (people, animals, dinosaurs), `beast_art.gd` (animals and dinosaurs: legs, tails, jaws, trunks, the saddle), `trick_art.gd` (limb tricks and things to wear), `kit_art.gd` (🎛️ gadgets), `mini_art.gd` (🏆 Games and their cheers), `ride_art.gd` (🪑 seats and honks), `setpiece_art.gd` (🎪 World toys), `build_ghost.gd` (see-through build ghosts and My Builds pictures), `highlight.gd` (glowing rims, the tether, the handles), `aim_overlay.gd` (🎮 the aiming help), `effects.gd` (particles, pops, lights, shake), `night_lights.gd` (what glows at night), backdrop, water/lava/acid, links, camera, previews |
+| `ui/` | HUD, toy-box cards, title menu, `settings_panel.gd` (the ⚙️ Settings pop-up), `sticker_book.gd` (📒 the Sticker Book), `saves_panel.gd` (💾 the save slots), `battle2d_hud.gd` (the tug-of-war bar, KO feed, 🏆 winner card, 📋 checklist card and ⚡ Play Ideas), `play_bar.gd` (🎮 the play bar), `builds_ui.gd` and `build_card.gd` (📦 builds in the HUD and 🛠️ My Builds cards), `challenges_ui.gd` (🧩 the challenge panel and picker), `defense_hud.gd` (🌊 the Trap Defense panel, 🛒 shop and picker), Play Together panel, UI kit |
 | `battle3d/` | 3D Battle: `battle3d.gd` (the mode: spawning, clearing, victory and the 🏆 scoreboard, ⏮ Reset; it passes calls on to its helpers), `b3_grid.gd` (the fighters' map for "who's near here?"), `b3_combat.gd` (💣 booms, explosions, the nuke, shots hitting things, buildings breaking, things sinking in lava), `b3_budget.gd` (🪙 budget battles' rules: what may go where, paying, points back, hands off), `b3_unit.gd` (fighter AI and combat), `b3_rig.gd` (3D models and animation; each joint's plain pieces are merged into one shared mesh), `b3_ragdoll.gd`, `b3_proj.gd` (arrows, rockets, bombs), `b3_struct.gd` (breakable buildings), `b3_hazard.gd`, `b3_fx.gd`, `b3_fire.gd` (🔥 burning wood and trees), `b3_chute.gd` (🪂 parachutes), `b3_world.gd` (terrain, sky, trees), `b3_cam.gd`, `b3_tools.gd`, `b3_undo.gd` (↶ Undo and ↷ Redo), `b3_ui.gd` (the HUD: top bar, Toy Box, tool dock, banner, toasts), `b3_ui_modals.gd` (the pop-ups and the 🏆 scoreboard card), `b3_ui_inspector.gd` (the Inspector), `b3_scenarios.gd`, `b3_defs.gd` (all the data), `b3_rules.gd` (Battle Rules), `b3_player.gd` and `b3_ctl.gd` (playing a fighter or vehicle), `b3_fpview.gd` (the weapon in your hands in first person), `b3_vehicle.gd` / `b3_vrig.gd` (vehicles), `b3_aircraft.gd` (helicopter and plane), `b3_history.gd` (History battles), `b3_puzzles.gd` (🧩 Army Puzzles and the glowing build area), `b3_modes.gd` (🏁 battle goals and 🌊 Wave Defense), `b3_mode_hud.gd` (their panel), `b3_net.gd` (playing together), `b3_saves.gd`, `b3_surprise.gd`, `b3_weather.gd` |
 | `net/` | Host, client, LAN discovery, snapshots (`net_delta.gd`: small snapshots of just the changes, for 2D and 3D) |
 | `tests/` | Headless test suites; `test_base.gd` (TestBase) has what they share |

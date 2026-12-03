@@ -4,6 +4,10 @@ extends RefCounted
 ## (stops them getting farther apart), spring (bouncy) or wire (carries power,
 ## no pull). Glue and hinge use Godot pin joints; rope and spring are solved
 ## here every physics step.
+## An end on a fighter remembers which part of it it's on (part_a / part_b:
+## a hand, a foot, the head...), and stays on that part as the fighter
+## stands, gets grabbed or tumbles (FighterRagdoll.carry_links). Both ends
+## can be on the same fighter (its wrists tied together).
 
 var kind := "glue"
 var a: PhysicsBody2D
@@ -16,6 +20,10 @@ var broken := false
 var signal_on := false        # wires: carrying power right now
 var uid_a := 0
 var uid_b := 0
+var part_a := ""              # the part of a fighter end a is on ("" = not on a fighter)
+var part_b := ""
+var ka := Vector2.ZERO        # end a in that part's own space (standing, the part is where it's drawn)
+var kb := Vector2.ZERO
 
 
 static func anchor_of(body: PhysicsBody2D, world_pos: Vector2) -> Vector2:
@@ -39,11 +47,43 @@ func setup(k: String, body_a: PhysicsBody2D, body_b: PhysicsBody2D, pa: Vector2,
 
 
 func world_a() -> Vector2:
-	return a.to_global(la) if is_instance_valid(a) else Vector2.ZERO
+	if not is_instance_valid(a):
+		return Vector2.ZERO
+	if part_a != "" and _on_standing(a):
+		return a.fighter.limb_point(part_a, ka)
+	return a.to_global(la)
 
 
 func world_b() -> Vector2:
-	return b.to_global(lb) if is_instance_valid(b) else Vector2.ZERO
+	if not is_instance_valid(b):
+		return Vector2.ZERO
+	if part_b != "" and _on_standing(b):
+		return b.fighter.limb_point(part_b, kb)
+	return b.to_global(lb)
+
+
+## A rope, spring or wire end on a standing fighter's body: it goes where its
+## part is drawn (a hand swinging as it walks). Glue and hinges stay on the
+## very spot they're pinned to.
+func _on_standing(body: PhysicsBody2D) -> bool:
+	return body is FighterPart and (body as FighterPart).part == "body" and kind != "glue" and kind != "hinge"
+
+
+## End a or b (0 or 1) on a fighter: which part, and the spot in that part's
+## own space (see Fighter.limb_xform). Works out ka/kb from where it is now.
+func set_part(end: int, part: String) -> void:
+	var body: PhysicsBody2D = a if end == 0 else b
+	if part == "" or not (body is FighterPart):
+		return
+	var f: Fighter = (body as FighterPart).fighter
+	var at: Vector2 = body.to_global(la if end == 0 else lb)
+	var k: Vector2 = f.limb_xform(part).affine_inverse() * at
+	if end == 0:
+		part_a = part
+		ka = k
+	else:
+		part_b = part
+		kb = k
 
 
 func valid() -> bool:
@@ -52,7 +92,7 @@ func valid() -> bool:
 
 ## Creates the pin joints (glue and hinge). Call once both bodies are in the tree.
 func build(parent: Node) -> void:
-	if kind != "glue" and kind != "hinge":
+	if kind != "glue" and kind != "hinge" or a == b:
 		return
 	var p := world_a()
 	var spots := [p]
@@ -84,6 +124,8 @@ func destroy() -> void:
 func step(dt: float) -> bool:
 	if not valid():
 		return false
+	if a == b:
+		return true   # (both ends on one standing body: nothing to pull)
 	var pa := world_a()
 	var pb := world_b()
 	var d := pb - pa
@@ -135,8 +177,24 @@ func _solve_axis(pa: Vector2, pb: Vector2, n: Vector2, err: float, dt: float, ha
 	var J := n * imp
 	if sa != null:
 		sa.apply_impulse(-J, ra)
+		if a is FighterPart:
+			_tug(a, -J)
 	if sb != null:
 		sb.apply_impulse(J, rb)
+		if b is FighterPart:
+			_tug(b, J)
+
+
+## How hard this pulls a fighter up (against gravity): pulled up off its feet,
+## it dangles from what's tied on (see FighterRig.lifted).
+static func _tug(body: FighterPart, J: Vector2) -> void:
+	var f = body.fighter
+	if f == null:
+		return
+	var g: Vector2 = f.world.gravity_dir()
+	var up := -J.dot(g) if g != Vector2.ZERO else 0.0
+	if up > 0.0:
+		f._tug += up
 
 
 static func _state(body: PhysicsBody2D) -> PhysicsDirectBodyState2D:

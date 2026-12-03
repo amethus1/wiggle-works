@@ -8,6 +8,9 @@ const PROJ := {
 	"arrow": {"part": true, "name": "Arrow", "shape": "box", "w": 36, "h": 3, "mass": 0.15, "bounce": 0.0, "fric": 0.8, "color": Color("8b5a2b")},
 	"shell": {"part": true, "name": "Bomb", "shape": "circle", "r": 10, "mass": 2.0, "bounce": 0.0, "fric": 0.5, "color": Color("2d3436"), "metal": true},
 	"meteor": {"part": true, "name": "Meteor", "shape": "circle", "r": 16, "mass": 5.0, "bounce": 0.0, "fric": 0.5, "color": Color("c0392b")},
+	# 🧩 a fighter's arm or leg popped off at its peg (FighterTricks.pop_limb): a toy till it clicks back on
+	"pop_arm": {"part": true, "name": "Arm", "shape": "box", "w": 30, "h": 7, "mass": 0.4, "bounce": 0.15, "fric": 0.8, "color": Color("c0392b")},
+	"pop_leg": {"part": true, "name": "Leg", "shape": "box", "w": 38, "h": 8, "mass": 0.5, "bounce": 0.15, "fric": 0.8, "color": Color("2c3e50")},
 }
 
 
@@ -55,7 +58,7 @@ static func shoot(w: World, shooter, from: Vector2, ang: float, rng: float, dmg:
 			end = to
 			continue
 		if col is FighterPart and col.fighter:
-			col.fighter.hurt(dmg, dir * knock, shooter)
+			col.fighter.hurt_at(end, dmg, dir * knock, shooter, col.part if col.part != "body" else "")   # (a head shot: BONK!, see FighterTricks)
 			w.fx_event("bullet_hit", {"p": end, "flesh": true})
 		elif col is Toy:
 			if not col.freeze:
@@ -123,11 +126,14 @@ static func flame(w: World, shooter, from: Vector2, ang: float, rng: float, dmg:
 static func blast(w: World, p: Vector2, rad: float, power: float, dmg: float) -> void:
 	w.push_away(p, rad, power)
 	w.damage_platforms(p, rad, dmg)   # (platforms you built crack, and break)
+	var by := WorldBattle.boom_now(w)   # (whose boom it is: a knock-out on landing is its too)
 	for f in w.fighters():
 		var d: Vector2 = f.center() - p
 		var dist := d.length()
 		if dist > rad:
 			continue
+		if not by.is_empty():
+			f.set_meta("ko_by", by)
 		var k := pow(1.0 - dist / rad, 0.8)
 		var dir := d / dist if dist > 1.0 else Vector2.UP
 		dir = (dir + Vector2(0, -0.6)).normalized()

@@ -4,6 +4,9 @@ class_name Builders
 const WHEEL := {"part": true, "name": "Wheel", "shape": "circle", "r": 18, "mass": 1.0, "bounce": 0.1, "fric": 1.6, "color": Color("2d3436")}
 const ENVELOPE := {"part": true, "name": "Balloon", "shape": "circle", "r": 62, "mass": 0.6, "bounce": 0.2, "fric": 0.4, "color": Color("ff6b6b"), "floaty": true}
 const SAIL := {"part": true, "name": "Sail", "shape": "box", "w": 8, "h": 90, "mass": 0.4, "bounce": 0.1, "fric": 0.5, "color": Color("f5f6fa"), "floaty": true}
+## 📏 a Piston's head (ToyKit._piston), or a big boxing glove for one (the Punch Trap)
+const PISTON_HEAD := {"part": true, "name": "Piston Head", "shape": "box", "w": 14, "h": 40, "mass": 1.5, "bounce": 0.05, "fric": 1.0, "color": Color("576574"), "metal": true}
+const PISTON_GLOVE := {"part": true, "name": "Boxing Glove", "shape": "circle", "r": 22, "mass": 1.0, "bounce": 0.3, "fric": 1.0, "color": Color("ff3838")}
 
 
 ## The definition of a ride part (wheels come in two sizes).
@@ -19,6 +22,10 @@ static func part_def(id: String, r := 0.0) -> Dictionary:
 			return ENVELOPE
 		"sail":
 			return SAIL
+		"piston_head":
+			return PISTON_HEAD
+		"piston_glove":
+			return PISTON_GLOVE
 	# rockets, arrows and bombs in flight (a friend's copy, or a save) aren't toy-box toys
 	if Combat.PROJ.has(id):
 		return Combat.PROJ[id]
@@ -66,7 +73,41 @@ static func ride(world: World, id: String, pos: Vector2) -> Toy:
 				sail.parent_uid = hull.uid
 				world.add_link("glue", hull, sail, pos + Vector2(4, -12), pos + Vector2(4, -12))
 			return hull
+		"piston":
+			return piston(world, pos)
+		"portal":
+			return portals(world, pos)
 	return null
+
+
+## A 📏 Piston: its base, and its head on the end of the rod (a part of it:
+## ToyKit._piston moves it). `glove`: a big boxing glove for a head.
+static func piston(world: World, pos: Vector2, rot := 0.0, facing := 1.0, glove := false) -> Toy:
+	var base := world.spawn_toy("piston", pos, rot)
+	if base == null:
+		return null
+	if facing < 0.0:
+		base.set_facing(-1.0)
+	var hd: Dictionary = PISTON_GLOVE if glove else PISTON_HEAD
+	var hw := float(hd.get("w", float(hd.get("r", 12)) * 2.0))
+	var axis := Vector2.RIGHT.rotated(rot) * facing
+	var head := world.spawn_toy("piston_glove" if glove else "piston_head", base.global_position + axis * (base.w + hw) * 0.5, rot, 1.0, hd)
+	if head:
+		head.parent_uid = base.uid
+		head.set_facing(base.facing)
+		world.no_collide(base, head)
+	return base
+
+
+## 🌀 Portals: a blue one and an orange one a hop apart (ToyKit.pair).
+static func portals(world: World, pos: Vector2) -> Toy:
+	var blue := world.spawn_toy("portal", pos + Vector2(-120, 0))
+	if blue == null:
+		return null
+	var orange := world.spawn_toy("portal", pos + Vector2(120, 0))
+	if orange:
+		ToyKit.pair(blue, orange)
+	return blue
 
 
 ## A tub of lava, acid or water: a floor and two walls with liquid inside.
@@ -358,4 +399,49 @@ static func build(world: World, id: String, pos: Vector2) -> Toy:
 				ufo.update_freeze()
 				world.add_link("wire", plate, ufo, plate.global_position, ufo.global_position)
 			return plate
+		"punch_trap":
+			# a pressure plate, and a piston with a big boxing glove on a block
+			# beside it, wired up: step on the plate and POW! (soft: see ToyKit._punch)
+			var plate := _nailed_on_ground(world, "button", pos.x - 40.0, pos.y)
+			if plate == null:
+				return null
+			plate.paint = Color("ff9f43")
+			var block := _nailed_on_ground(world, "wood_block", pos.x + 120.0, pos.y, 36.0)
+			var top := block.global_position.y - 18.0 if block else plate.global_position.y
+			var pst := piston(world, Vector2(pos.x + 120.0, top - 15.0), 0.0, -1.0, true)
+			if pst:
+				pst.global_position = Vector2(pos.x + 120.0, top - 15.0)   # (right on its block)
+				pst.nailed = true
+				pst.update_freeze()
+				world.add_link("wire", plate, pst, plate.global_position, pst.global_position)
+			world.fx_event("build", {"p": plate.global_position})
+			return plate
+		"circus_show":
+			# 🎪 a Circus Cannon on the ground aimed up a little, a Wide Trampoline
+			# where whoever it fires lands, and a Remote by the cannon: its
+			# Receiver is wired to the cannon. Hop in (or drag someone to its
+			# mouth) and press the Remote: BOOM!
+			var gy := _ground_y(world, Vector2(pos.x - 260.0, pos.y - 60.0))
+			var ang := -0.35
+			var cannon := world.spawn_toy("circus_cannon", Vector2(pos.x - 260.0, gy - 40.0), ang)
+			if cannon == null:
+				return null
+			cannon.nailed = true
+			cannon.update_freeze()
+			var dir := Vector2.RIGHT.rotated(ang)
+			var muzzle := cannon.global_position + dir * (cannon.w * 0.5 + 34.0)
+			var g := maxf(100.0, float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0)))
+			var v := ToyKit.SHOT
+			var reach := v * v * sin(-2.0 * ang) / g + 40.0
+			var tramp := _nailed_on_ground(world, "trampoline", muzzle.x + reach, pos.y, 24.0)
+			if tramp:
+				tramp.paint = Color("ffd43b")
+			var rx := world.spawn_toy("receiver", Vector2(pos.x - 360.0, gy - 20.0))
+			if rx:
+				world.add_link("wire", rx, cannon, rx.global_position, cannon.global_position)
+			var remote := world.spawn_toy("remote", Vector2(pos.x - 420.0, gy - 30.0))
+			if remote == null:
+				return cannon
+			world.fx_event("build", {"p": cannon.global_position})
+			return remote
 	return null

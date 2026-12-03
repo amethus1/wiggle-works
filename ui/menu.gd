@@ -131,6 +131,29 @@ func _build_ui() -> void:
 			main.start_game({"world": w.id}))
 		worlds.add_child(b)
 	pg.add_child(worlds)
+	# 🎪 the worlds' own moving toys (piano, ski lift, whale, drawbridge...): on or off
+	var wt := UI.button("🎪 World toys: %s" % ("on" if Settings.world_toys else "off"), UI.PANEL2, 14)
+	wt.name = "WorldToys"
+	wt.tooltip_text = "The worlds' own toys: the Toy Room's piano, the ski lift, the whale, the drawbridge..."
+	UI.set_on(wt, Settings.world_toys)
+	wt.pressed.connect(func():
+		Settings.world_toys = not Settings.world_toys
+		Settings.save()
+		wt.text = "🎪 World toys: %s" % ("on" if Settings.world_toys else "off")
+		UI.set_on(wt, Settings.world_toys))
+	pg.add_child(wt)
+	# 🌊 Trap Defense: keep the castle flag safe from waves of enemies (DefenseHud.picker)
+	var td := UI.button("🌊 Trap Defense", Color("1e6091"), 18)
+	td.name = "TrapDefense"
+	td.tooltip_text = "Protect your castle flag from waves of enemies with walls, traps and defenders"
+	td.pressed.connect(_trap_defense)
+	pg.add_child(td)
+	# 🧩 Contraption Challenges: short puzzles with a tray of parts (ChallengesUI.picker)
+	var cb := UI.button("🧩 Challenges", Color("6c3fa0"), 18)
+	cb.name = "Challenges"
+	cb.tooltip_text = "Short puzzles: build a contraption with the parts you're given, press ▶ Go and earn up to ⭐⭐⭐"
+	cb.pressed.connect(_challenges)
+	pg.add_child(cb)
 	var b3 := _card(cards, "⚔️ 3D Battle", Color("4a1f2a"))
 	var battle := UI.button("⚔️   3D Battle", Color("c0392b").darkened(0.15), 28, 260)
 	battle.custom_minimum_size.y = 92
@@ -152,7 +175,7 @@ func _build_ui() -> void:
 	ld.disabled = not Saves.has_slot()
 	ld.pressed.connect(_saves)
 	row.add_child(ld)
-	var st := UI.button("📒 Stickers %d/%d" % [Settings.stickers.size(), Catalog.STICKERS.size()], UI.PANEL2, 20)
+	var st := UI.button("📒 Stickers %d/%d" % [StickerBook.got_count(), StickerBook.all().size()], UI.PANEL2, 20)
 	st.pressed.connect(_stickers)
 	row.add_child(st)
 	var me := UI.button("⚙️ Me", UI.PANEL2, 20)
@@ -348,6 +371,18 @@ func _modal(title_txt: String, width := 600.0) -> VBoxContainer:
 	modal_x = x
 	v.add_child(head)
 	return v
+
+
+## 🧩 Contraption Challenges: pick one (🔒 until it's open), with your ⭐.
+func _challenges() -> void:
+	var v := _modal("🧩 Contraption Challenges", 700)
+	ChallengesUI.picker(v, func(opts: Dictionary): main.start_game(opts))
+
+
+## 🌊 Trap Defense: pick a world and how hard, then ▶ Start.
+func _trap_defense() -> void:
+	var v := _modal("🌊 Trap Defense", 640)
+	DefenseHud.picker(v, func(opts: Dictionary): main.start_game(opts))
 
 
 func _together() -> void:

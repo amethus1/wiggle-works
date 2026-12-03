@@ -1,7 +1,8 @@
 class_name SettingsPanel
 extends HBoxContainer
 ## ⚙️ Settings: the same pop-up on the title screen, in the 2D playground and
-## in ⚔️ 3D Battle. Two columns: 🙂 you (name, color, 🔊 sound, 🎵 music) and
+## in ⚔️ 3D Battle. Two columns: 🙂 you (name, color, 🔊 sound, 🎵 music,
+## 🧸 the playground's 🧩 pop-off limbs) and
 ## 🖥️ the screen (full screen, how big the buttons are, 📳 the 2D playground's
 ## screen shake, ✨ 3D Battle's smooth edges), then 🔄 updates.
 ## Everything is saved the moment you change it.
@@ -80,6 +81,15 @@ func build() -> void:
 			else:
 				Sfx.set_music(val))
 		left.add_child(sl)
+	# ------------------------------------------------------------ 🧸 the playground
+	left.add_child(_head("🧸 Playground"))
+	var pop := _check("🧩 Pop-off limbs", Settings.pop_limbs, func(on: bool):
+		Settings.pop_limbs = on
+		Settings.save())
+	pop.name = "PopLimbs"
+	pop.tooltip_text = "Pull a fighter's arm or leg really hard (or bonk it with the War Hammer) and it pops off like a toy's. It clicks back on by itself."
+	left.add_child(pop)
+	left.add_child(_sub("Off: arms and legs only stretch."))
 	# ------------------------------------------------------------ 🖥️ the screen
 	right.add_child(_head("🖥️ Screen"))
 	var full := _check("🖥️ Full screen", Settings.fullscreen, func(on: bool): Settings.set_fullscreen(on))

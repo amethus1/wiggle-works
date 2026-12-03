@@ -6,7 +6,14 @@ class_name WorldTerrain
 
 ## How much blasting a platform you built takes before it breaks: wood least,
 ## concrete most, and big ones more than small ones.
-const PLATFORM_HP := {"wood": 160.0, "stone": 320.0, "metal": 420.0, "steel": 420.0, "concrete": 520.0, "rock": 520.0}
+const PLATFORM_HP := {"wood": 160.0, "stone": 320.0, "metal": 420.0, "steel": 420.0, "concrete": 520.0, "rock": 520.0,
+	"ramp": 200.0, "candy": 180.0, "ice": 140.0, "oneway": 160.0}
+## The Platform tool's brushes beyond the plain ones (what they're like is in
+## Worlds.platform_style): 🛝 a ramp sloping the way you drag, 🍬 bouncy
+## candy, 🧊 slippery ice and ⬆️ a one-way ledge (jump up through it, stand on top).
+const BRUSHES := ["wood", "metal", "stone", "concrete", "ramp", "candy", "ice", "oneway"]
+const ONEWAY_MAX_H := 24.0     # px: a one-way platform is a ledge, never a thick block
+const ICE_GRIP := 0.12         # standing on 🧊 ice, a fighter's feet only get this much of their way each step
 
 
 ## Water areas are rectangles; cut away the ground so only the pond shows.
@@ -60,6 +67,28 @@ static func add_platform(world: World, poly: PackedVector2Array, style: String, 
 	cut_water(world)
 	world.wake_resting()   # (one built right on top of a knocked-out fighter pushes it out)
 	return g
+
+
+## The shape the Platform tool builds when you drag from `a` to `b` with
+## brush `style`: a box (at least 12 px each way), a 🛝 ramp whose slope runs
+## along the drag (it rises toward where the drag is higher), or a thin
+## ⬆️ one-way ledge along the top of the box.
+static func brush_poly(a: Vector2, b: Vector2, style: String) -> PackedVector2Array:
+	var r := Rect2(a, Vector2.ZERO).expand(b)
+	if r.size.x < 12.0:
+		r = r.grow_individual(6, 0, 6, 0)
+	if r.size.y < 12.0:
+		r = r.grow_individual(0, 6, 0, 6)
+	match style:
+		"ramp":
+			# the high end is where the drag is higher (the end, or where it started)
+			var rising_right := (b.y < a.y) == (b.x >= a.x)
+			if rising_right:
+				return PackedVector2Array([Vector2(r.position.x, r.end.y), Vector2(r.end.x, r.position.y), r.end])
+			return PackedVector2Array([r.position, r.end, Vector2(r.position.x, r.end.y)])
+		"oneway":
+			r.size.y = minf(r.size.y, ONEWAY_MAX_H)
+	return rect_poly(r)
 
 
 static func _platform_hp(poly: PackedVector2Array, style: String) -> float:
@@ -224,3 +253,57 @@ static func step_water(world: World, dt: float) -> void:
 						world.fx_event("splash", {"p": Vector2(t.com.x, surface), "s": t.size * 1.2})
 			elif t.has_meta("in_water"):
 				t.remove_meta("in_water")
+
+
+# ------------------------------------------------- what platforms are made of
+static var _ice_boxes: Array[Rect2] = []
+
+
+## The 🧊 Slippery Ice platforms' boxes ([] when there are none: then
+## nothing here costs anything).
+static func _ice(world: World) -> Array[Rect2]:
+	_ice_boxes.clear()
+	for pl in world.platforms:
+		if String(pl.style) == "ice":
+			if not pl.has("box"):
+				var box := Rect2(pl.poly[0], Vector2.ZERO)
+				for v in pl.poly:
+					box = box.expand(v)
+				pl.box = box.grow(6.0)
+			_ice_boxes.append(pl.box)
+	return _ice_boxes
+
+
+## Before the fighters walk (World._physics_process): how fast each one
+## standing on ice is going, so step_materials can tell what their own feet
+## did this step from what bumping into things did.
+static func before_fighters(world: World) -> void:
+	if _ice(world).is_empty():
+		return
+	for f: Fighter in world.fighters():
+		if f.state == "stand" and f.grounded and is_instance_valid(f.body) and not f.def.get("flies", false) and _on_ice(f):
+			f.set_meta("ice_vx", f.body.linear_velocity.x)
+
+
+## After the fighters walk: on 🧊 ice their feet only get a little grip, so
+## they're slow to get going and slide along when they stop. (Toys, Wigglies
+## and ragdolls slide on their own: the ice has no friction. 🍬 candy bounces
+## everyone through its bounce, and ⬆️ one-way ledges are one-way shapes:
+## see Ground.setup.)
+static func step_materials(world: World, _dt: float) -> void:
+	if _ice_boxes.is_empty():
+		return
+	for f: Fighter in world.fighters():
+		if f.has_meta("ice_vx"):
+			var was := float(f.get_meta("ice_vx"))
+			f.remove_meta("ice_vx")
+			if f.state == "stand" and is_instance_valid(f.body):
+				f.body.linear_velocity.x = lerpf(was, f.body.linear_velocity.x, ICE_GRIP)
+
+
+static func _on_ice(f: Fighter) -> bool:
+	var feet: Vector2 = f.body.global_position + Vector2(0.0, f.half_size().y)
+	for b in _ice_boxes:
+		if b.has_point(feet):
+			return true
+	return false

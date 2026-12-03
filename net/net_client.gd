@@ -62,7 +62,8 @@ func send_cmd(c: Dictionary) -> void:
 static func needs_reliable(c: Dictionary) -> bool:
 	if not String(c.get("cmd", "")) in ["drag", "input", "rotate"]:
 		return true
-	return c.has("jump") or c.has("special") or c.has("attack")
+	# (the ↻ handle's turns are few, and the last one says where it ends up)
+	return c.has("jump") or c.has("special") or c.has("attack") or c.has("to")
 
 
 func emote(id: int) -> void:
@@ -127,6 +128,6 @@ func _on_packet(_id: int, pkt: PackedByteArray) -> void:
 			NetCommon.apply_snapshot(game, s)
 		"fx":
 			for e in d.get("list", []):
-				game.effects.handle(String(e[0]), e[1])
+				game._on_fx(String(e[0]), e[1])     # (the effects, and the fight's bar, feed and 🏆 card)
 		"bye":
 			_fail(String(d.get("why", "The host stopped the game.")))

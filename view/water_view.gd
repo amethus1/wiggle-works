@@ -15,6 +15,22 @@ const LOOK := {
 var _surf: Node2D               # the moving surface, sparkles and bubbles (drawn on top, every frame)
 var _drawn_v := -1             # which version of the world's water the still part was drawn for
 var _bottoms := PackedFloat64Array()
+# 💧 rings spreading on the water where things splash in: {x, top, t, s}
+const MOST_RIPPLES := 24
+const RIPPLE_LIFE := 1.2
+var ripples: Array = []
+
+
+## Something splashed in at `p` (Effects "splash"): rings spread out from there.
+func ripple(p: Vector2, s := 1.0) -> void:
+	if world == null:
+		return
+	for ws in world.water_shapes:
+		if p.x >= float(ws.x0) and p.x <= float(ws.x1) and absf(p.y - float(ws.top)) < 90.0 and String(ws.get("kind", "water")) == "water":
+			if ripples.size() >= MOST_RIPPLES:
+				ripples.pop_front()
+			ripples.append({"x": p.x, "top": float(ws.top), "t": 0.0, "s": clampf(s, 0.4, 2.5)})
+			return
 
 
 func _ready() -> void:
@@ -24,9 +40,13 @@ func _ready() -> void:
 	add_child(_surf)
 
 
-func _process(_d: float) -> void:
+func _process(d: float) -> void:
 	if world == null:
 		return
+	if not ripples.is_empty():
+		for r: Dictionary in ripples:
+			r.t = float(r.t) + d
+		ripples = ripples.filter(func(r: Dictionary) -> bool: return float(r.t) < RIPPLE_LIFE)
 	# the water itself (its shape and colors) only changes when the ponds do
 	# (and then the surface too: the last pond erased takes its waves with it)
 	if int(world.water_version) != _drawn_v:
@@ -83,10 +103,24 @@ func _draw_surface() -> void:
 		var line := PackedVector2Array()
 		var x: float = ws.x0
 		while x <= ws.x1:
-			line.append(Vector2(x, top + (sin(x * 0.02 + tm * sp) * 4.0 + sin(x * 0.047 - tm * sp * 0.6) * 2.5) * wv))
+			var y := top + (sin(x * 0.02 + tm * sp) * 4.0 + sin(x * 0.047 - tm * sp * 0.6) * 2.5) * wv
+			for r: Dictionary in ripples:
+				var dx := absf(x - float(r.x))
+				if dx < 320.0 and absf(float(r.top) - top) < 1.0:
+					var t: float = r.t
+					y += 5.0 * float(r.s) * (1.0 - t / RIPPLE_LIFE) * sin((dx - t * 140.0) * 0.08) * exp(-dx / (60.0 + t * 120.0))
+			line.append(Vector2(x, y))
 			x += 10.0
 		line.append(Vector2(ws.x1, top))
 		_surf.draw_polyline(line, look.edge, 3.0 if kind == "water" else 4.0, true)
+		for r: Dictionary in ripples:
+			if absf(float(r.top) - top) < 1.0 and float(r.x) >= ws.x0 and float(r.x) <= ws.x1:
+				var t: float = r.t
+				var a := 0.7 * (1.0 - t / RIPPLE_LIFE)
+				for k in 2:
+					var rad := (18.0 + t * 110.0 - k * 26.0) * float(r.s)
+					if rad > 4.0:
+						_surf.draw_polyline(Art.closed(Art.ellipse(Vector2(float(r.x), top + 4.0), rad, rad * 0.22, 24)), Color(1, 1, 1, a * (1.0 - k * 0.4)), 2.0, true)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = int(ws.x0)
 		var wdt: float = ws.x1 - ws.x0

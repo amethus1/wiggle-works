@@ -1,7 +1,7 @@
 class_name ToyLogic
 ## What each toy does: power sources, machines, booms and rides.
 
-const SOURCES := ["battery", "switch", "button", "timer"]
+const SOURCES := ["battery", "switch", "button", "timer", "tripwire", "motion_sensor", "bullseye", "receiver"]   # (the last four: ToyKit)
 const FUSED := ["firework", "paint_bomb", "bubble_bomb", "glue_bomb", "freeze_bomb", "boom_barrel", "mega_boom",
 	"grenade", "dynamite", "cluster", "napalm", "acid_bomb", "nuke", "barrel"]
 const FUSE_TIME := {"firework": 1.0, "paint_bomb": 0.7, "bubble_bomb": 0.7, "glue_bomb": 0.7, "freeze_bomb": 0.7, "boom_barrel": 0.9, "mega_boom": 1.6,
@@ -21,6 +21,8 @@ static func is_source(t: Toy) -> bool:
 
 ## Is this source putting power on its wires right now?
 static func emits(t: Toy) -> bool:
+	if t.extra.has("fire_t") and Seats.firing(t):
+		return true   # 🪑 F from the driver's seat: a blip of power down its wires
 	match t.id:
 		"battery":
 			return true
@@ -30,6 +32,8 @@ static func emits(t: Toy) -> bool:
 			return bool(t.extra.get("pressed", false))
 		"timer":
 			return bool(t.extra.get("blink", false))
+	if ToyKit.KIT.has(t.id) and t.world:
+		return ToyKit.emits(t.world, t)   # (🎛️ sensors, gates and receivers)
 	return false
 
 
@@ -42,16 +46,31 @@ static func on_spawn(world: World, t: Toy) -> void:
 			t.linear_damp = 2.5   # drifts up gently instead of rocketing off
 		"timer":
 			t.extra.tt = 0.0
+	if ToyKit.KIT.has(t.id):
+		ToyKit.on_spawn(world, t)
+	elif MiniGames.IDS.has(t.id):
+		MiniGames.on_spawn(world, t)   # (🏆 a mini-game)
 	update_light(world, t)
 
 
-static func on_remove(_world: World, _t: Toy) -> void:
-	pass
+static func on_remove(world: World, t: Toy) -> void:
+	if t.extra.has("rider"):
+		Seats.release(world, t, world.things.get(int(t.extra.rider)), "out")   # 🪑 the seat's gone: out they get
+	if ToyKit.KIT.has(t.id):
+		ToyKit.on_remove(world, t)
+	elif MiniGames.IDS.has(t.id):
+		MiniGames.on_remove(world, t)
 
 
 ## Use (F / the Use button).
 static func use(world: World, t: Toy) -> void:
 	world.wake_resting(t.global_position, t.bound_radius() + 40.0)   # (a conveyor or cart starting under someone knocked out)
+	if ToyKit.KIT.has(t.id):
+		ToyKit.use(world, t)   # (🎛️ the contraption kit)
+		return
+	if MiniGames.IDS.has(t.id):
+		MiniGames.use(world, t)   # (🏆 the mini-games)
+		return
 	match t.id:
 		"switch", "lamp", "fan", "magnet", "motor", "rocket", "propeller", "conveyor", "bubbler", "go_kart", "monster_truck", "saucer":
 			t.on = not t.on
@@ -120,6 +139,8 @@ static func heat(world: World, t: Toy) -> void:
 
 
 static func step(world: World, t: Toy, dt: float) -> void:
+	if t.extra.has("rider"):
+		Seats.step(world, t, dt)   # 🪑 someone's in it: carry them, and drive (first: even frozen)
 	t.cooldown = maxf(0.0, t.cooldown - dt)
 	t.zap_power = maxf(0.0, t.zap_power - dt)
 	t.electric = maxf(0.0, t.electric - dt)
@@ -160,16 +181,23 @@ static func step(world: World, t: Toy, dt: float) -> void:
 			if not world.things.has(t.uid):
 				return
 		t.extra.was_live = live
-	if t.def.has("lift") and t.bubble_t <= 0.0:
+	if t.def.has("lift") and t.bubble_t <= 0.0 and not t.extra.has("rider") and not Seats.driven(t):
 		t.apply_central_force(Vector2(0, -float(t.def.lift) * t.mass))
-	if t.id == "envelope":
+	if t.id == "envelope" and not Seats.driven(t):
 		t.apply_central_force(Vector2(0, -5200.0))
+	if ToyKit.KIT.has(t.id):
+		ToyKit.step(world, t, dt)   # (🎛️ the contraption kit)
+		return
+	if MiniGames.IDS.has(t.id):
+		MiniGames.step(world, t, dt)   # (🏆 the mini-games)
+		return
 	var on := t.is_on()
 	var dir := Vector2.RIGHT.rotated(t.rotation) * t.facing
 	var up := Vector2.UP.rotated(t.rotation)
 	match t.id:
 		"timer":
-			t.extra.tt = float(t.extra.get("tt", 0.0)) + dt
+			# (its ⚡ / ⏱️ / 🐢 pill: the clock just runs faster or slower)
+			t.extra.tt = float(t.extra.get("tt", 0.0)) + dt / tempo_secs(t)
 			var blink := fmod(float(t.extra.tt), 2.0) < 1.0
 			if blink != bool(t.extra.get("blink", false)):
 				t.extra.blink = blink
@@ -214,15 +242,21 @@ static func step(world: World, t: Toy, dt: float) -> void:
 			if on:
 				_magnet(world, t, dt)
 		"motor":
-			if on:
-				t.angular_velocity = move_toward(t.angular_velocity, 9.0 * t.facing, 30.0 * dt)
+			if Seats.driven(t):
+				# 🪑 a driver: A/D spin it (a wheel rolls that way), nothing brakes
+				var pd := absf(power_k(t))
+				t.angular_velocity = move_toward(t.angular_velocity, 9.0 * float(t.extra.get("steer", 0.0)) * pd * Seats.turbo(t), 30.0 * pd * dt)
+			elif on:
+				var pk := power_k(t)
+				t.angular_velocity = move_toward(t.angular_velocity, 9.0 * t.facing * pk, 30.0 * absf(pk) * dt)
 		"rocket":
-			if on:
-				t.apply_central_force(dir * 5200.0)
+			if on or Seats.driven(t) and bool(t.extra.get("boost", false)):   # (🪑 W from the driver's seat)
+				var push := dir * rev_sign(t)   # (↔ Reverse: the flame comes out of its nose)
+				t.apply_central_force(push * 5200.0 * power_k(t, false))
 				if randf() < 0.5:
-					world.fx_event("thrust", {"p": t.global_position - dir * 30.0 * t.size_scale, "dir": -dir})
+					world.fx_event("thrust", {"p": t.global_position - push * 30.0 * t.size_scale, "dir": -push})
 		"propeller":
-			if on:
+			if on or Seats.driven(t) and bool(t.extra.get("boost", false)):
 				t.apply_central_force(up * 3600.0)
 		"landmine":
 			if t.freeze and _mine_stepped_on(world, t, up):
@@ -247,11 +281,13 @@ static func step(world: World, t: Toy, dt: float) -> void:
 						riders.append(hit.collider)
 				else:
 					riders = t.get_colliding_bodies()
+				var belt := dir * rev_sign(t)
+				var belt_v := 230.0 * power_k(t, false)
 				for b in riders:
 					if b is RigidBody2D and not (b as RigidBody2D).freeze and (b.global_position - t.global_position).dot(up) > 0.0:
 						var rb := b as RigidBody2D
-						var along := dir.dot(rb.linear_velocity)
-						rb.linear_velocity += dir * (230.0 - along) * minf(1.0, dt * 8.0)
+						var along := belt.dot(rb.linear_velocity)
+						rb.linear_velocity += belt * (belt_v - along) * minf(1.0, dt * 8.0)
 		"cannon":
 			# fires again and again while a wire (or a Zappy zap) powers it
 			if (t.powered or t.zap_power > 0.0) and t.cooldown <= 0.0:
@@ -265,7 +301,17 @@ static func step(world: World, t: Toy, dt: float) -> void:
 		"boat":
 			# sails on water (not lava or acid: there it just sinks)
 			if world.in_water(t.global_position + Vector2(0, 30)).size != Vector2.ZERO:
-				t.apply_central_force(Vector2(t.facing * 900.0, 0))
+				if Seats.driven(t):
+					# 🪑 a driver: A/D sail either way (W: the motor, faster)
+					var st: float = t.extra.get("steer", 0.0)
+					t.apply_central_force(Vector2(st * 1600.0 * Seats.turbo(t), 0))
+					if absf(st) > 0.05 and Seats.turbo(t) > 1.0 and randf() < 0.3:
+						world.fx_event("exhaust", {"p": t.global_position - Vector2(signf(st) * t.w * 0.5 * t.size_scale, -4), "dir": Vector2(-signf(st), 0)})
+				else:
+					t.apply_central_force(Vector2(t.facing * 900.0, 0))
+		"hot_air", "envelope", "balloon":
+			if Seats.driven(t):
+				Seats.fly(world, t, dt)   # 🪑 a driver: up, down and along
 
 
 ## A wire (or a zap) brought power to a boom: off it goes.
@@ -362,11 +408,31 @@ static func _fire_cannon(world: World, t: Toy) -> void:
 	var mine: Array = world.toys().filter(func(o): return o.extra.get("from_cannon", false))
 	if mine.size() > 30:
 		world.remove(mine[0].uid, false)
-	var ball := world.spawn_toy("bouncy_ball", muzzle)
+	var ammo := setting(t, "ammo")
+	var ball := world.spawn_toy(String(AMMO_TOY.get(ammo, "bouncy_ball")), muzzle)
 	if ball:
 		ball.extra.from_cannon = true
-		ball.paint = Catalog.PAINT[randi() % 8]
-		ball.linear_velocity = dir * 1250.0 + t.linear_velocity
+		var speed := 1250.0
+		match ammo:
+			"bowling":
+				speed = 950.0
+				t.cooldown = 0.9
+			"grenade", "bubble":
+				speed = 850.0
+				light_fuse(world, ball)
+				ball.fuse = 1.3 if ammo == "grenade" else 0.9   # (goes off where it lands)
+			"firework":
+				# straight out of the barrel, sparkling, then BANG
+				speed = 820.0
+				ball.extra.flying = true
+				ball.fuse = 0.85
+				ball.gravity_scale = 0.0
+				ball.rotation = dir.angle() + PI * 0.5
+				update_light(world, ball)
+				world.fx_event("firework_launch", {"p": muzzle, "uid": ball.uid})
+			_:
+				ball.paint = Catalog.PAINT[randi() % 8]
+		ball.linear_velocity = dir * speed + t.linear_velocity
 		world.no_collide(ball, t)   # (and still after a save)
 	if not t.freeze:
 		t.linear_velocity -= dir * 120.0
@@ -376,6 +442,9 @@ static func _fire_cannon(world: World, t: Toy) -> void:
 static func _blow(world: World, t: Toy, dir: Vector2, dt: float) -> void:
 	var c := t.global_position
 	var reach := 420.0 * t.size_scale
+	# its 🐢 / ⚡ / 🔥 pill, and ↔ Reverse: it sucks things in instead
+	var pk := power_k(t, false)
+	var push := dir * rev_sign(t)
 	for o in world.all_things():
 		if o == t:
 			continue
@@ -384,15 +453,15 @@ static func _blow(world: World, t: Toy, dir: Vector2, dt: float) -> void:
 		var dist := d.length()
 		if dist > reach or dist < 1.0 or d.normalized().dot(dir) < 0.8:
 			continue
-		var f := (1.0 - dist / reach) * 1700.0 * dt
+		var f := (1.0 - dist / reach) * 1700.0 * dt * pk
 		if o is Toy and not o.freeze:
-			o.linear_velocity += dir * f * clampf(1.6 / o.mass, 0.08, 1.2)
+			o.linear_velocity += push * f * clampf(1.6 / o.mass, 0.08, 1.2)
 		elif o is Wiggly and o.frozen_t <= 0.0:
-			o.add_velocity(dir * f * (1.6 if o.kind == "puffy" else 0.8))
+			o.add_velocity(push * f * (1.6 if o.kind == "puffy" else 0.8))
 		elif o is Fighter:
-			o.blow(dir * (1.0 - dist / reach) * 600.0, dt)   # (lighter ones go further)
+			o.blow(push * (1.0 - dist / reach) * 600.0 * pk, dt)   # (lighter ones go further)
 	if randf() < 0.35:
-		world.fx_event("wind", {"p": c + dir * 30.0, "dir": dir})
+		world.fx_event("wind", {"p": c + dir * 30.0, "dir": push})
 
 
 static func _magnet(world: World, t: Toy, dt: float) -> void:
@@ -425,9 +494,15 @@ static func _hover(world: World, t: Toy, dt: float) -> void:
 		t.extra.hover_y = t.global_position.y
 	else:
 		var target_y := float(t.extra.get("hover_y", t.global_position.y))
+		if Seats.driven(t):
+			# 🪑 someone at the controls: W/S up and down, A/D along
+			target_y = clampf(target_y - float(t.extra.get("fly", 0.0)) * 260.0 * dt, t.global_position.y - 120.0, t.global_position.y + 120.0)
+			t.extra.hover_y = target_y
+			t.linear_velocity.x = lerpf(t.linear_velocity.x, float(t.extra.get("steer", 0.0)) * 320.0, minf(1.0, dt * 3.0))
+		else:
+			t.linear_velocity.x *= 1.0 - dt * 0.8
 		var err := target_y - t.global_position.y
 		t.linear_velocity.y += (err * 6.0 - t.linear_velocity.y * 2.5) * dt
-		t.linear_velocity.x *= 1.0 - dt * 0.8
 		t.angular_velocity += (-t.rotation * 6.0 - t.angular_velocity * 2.0) * dt
 	if held:
 		return
@@ -483,15 +558,22 @@ static func _unbubble(world: World, t: Toy) -> void:
 
 
 static func _drive(world: World, t: Toy, on: bool, dt: float) -> void:
+	var speed := 26.0 if t.id == "go_kart" else 15.0
+	var dir := t.facing
+	if Seats.driven(t):
+		# 🪑 someone at the wheel: A/D drive it either way (W: turbo), let go: it stops
+		var st: float = t.extra.get("steer", 0.0)
+		on = absf(st) > 0.05
+		dir = st * Seats.turbo(t)
+		Seats.grip(t, dir if on else 0.0, speed, dt)
 	if on:
 		world.cars_on += 1
-	var speed := 26.0 if t.id == "go_kart" else 15.0
 	for o in world.ride_parts(t.uid):
 		if o.id == "wheel":
-			var target := speed * t.facing if on else 0.0
+			var target := speed * dir if on else 0.0
 			var accel := 40.0 if on else 12.0
 			o.angular_velocity = move_toward(o.angular_velocity, target, accel * dt)
-	if on and randf() < 0.12:
+	if on and randf() < (0.12 if absf(dir) <= 1.0 else 0.4):
 		world.fx_event("exhaust", {"p": t.global_position - Vector2.RIGHT.rotated(t.rotation) * t.facing * t.w * 0.55, "dir": -Vector2.RIGHT.rotated(t.rotation) * t.facing})
 
 
@@ -529,6 +611,7 @@ static func _projectile(world: World, t: Toy, dt: float) -> void:
 static func _explode_at(world: World, t: Toy, r: float, power: float, dmg: float) -> void:
 	var p := t.global_position
 	t.extra.gone = true
+	WorldBattle.boom_begin(world, t)   # (a knock-out now is this boom's: the KO feed)
 	world.remove(t.uid, false)
 	boom(world, p, r, power, false, dmg)
 
@@ -538,6 +621,7 @@ static func _go_off(world: World, t: Toy) -> void:
 	var p := t.global_position
 	if t.extra.get("gone", false):
 		return
+	WorldBattle.boom_begin(world, t)   # (a knock-out now is this boom's: the KO feed)
 	if t.def.has("explode"):
 		var ex: Dictionary = t.def.explode
 		var r := float(ex.r)
@@ -758,8 +842,9 @@ static func impact(world: World, t: Toy, other, closing: float, at: Vector2) -> 
 					world.remove(t.uid, false)
 					return
 				# arrows stick into the ground and platforms, not into toys or wobbly Wigglies
-				# (a Wiggly moves away and would leave the arrow floating in the air)
-				if closing > 300.0 and not (other is Toy or other is JellyPoint):
+				# (a Wiggly moves away and would leave the arrow floating in the air),
+				# and into a nailed-up 🎯 Bullseye
+				if closing > 300.0 and (not (other is Toy or other is JellyPoint) or (other is Toy and other.id == "bullseye" and other.freeze)):
 					t.extra.proj = "stuck"
 					t.extra.life = 5.0
 					t.nailed = true
@@ -834,3 +919,122 @@ static func _glow_energy(world: World, t: Toy) -> float:
 	if world.night:
 		return 1.4
 	return 0.2 if t.id == "saucer" else 0.6
+
+
+# ------------------------------------------------------- machine settings
+## The setting pills on a machine's selection bar (HUD._machine_pills): what
+## the Ball Cannon fires, how fast the Blinky Timer blinks, and how hard a
+## Motor, Fan, Conveyor Belt or Rocket goes (and which way). Kept in
+## `t.extra` (only when not the usual: see save_settings), saved and undone
+## with the toy, and sent to friends packed into its snapshot bits (pack_settings).
+const AMMO := ["ball", "bowling", "grenade", "firework", "bubble"]
+const AMMO_TOY := {"ball": "bouncy_ball", "bowling": "bowling_ball", "grenade": "grenade", "firework": "firework", "bubble": "bubble_bomb"}
+const TEMPOS := ["fast", "normal", "slow"]
+const TEMPO_SECS := {"fast": 0.5, "normal": 1.0, "slow": 2.5}   # Blinky Timer: this long on, then this long off
+const POWERS := ["gentle", "normal", "turbo"]
+const POWER_K := {"gentle": 0.5, "normal": 1.0, "turbo": 1.8}
+const POWER_TOYS := ["motor", "fan", "conveyor", "rocket"]
+## Each setting: its choices (the first is how a new one comes, except where
+## DEFAULT says), and which toys have it.
+const SETTINGS := {"ammo": AMMO, "tempo": TEMPOS, "power": POWERS, "rev": ["off", "on"]}
+const DEFAULT := {"ammo": "ball", "tempo": "normal", "power": "normal", "rev": "off"}
+const SETTING_BITS := 20   # (where they go in a toy's snapshot bits: see pack_settings)
+
+
+## The settings toy `t` has ([] for most toys).
+static func settings_of(t) -> Array:
+	if not (t is Toy):
+		return []
+	match String(t.id):
+		"cannon":
+			return ["ammo"]
+		"timer":
+			return ["tempo"]
+	if POWER_TOYS.has(String(t.id)) and not t.def.get("part", false):
+		return ["power", "rev"]
+	return []
+
+
+## What setting `k` of toy `t` is now ("ball", "fast", "turbo", "on"...).
+static func setting(t, k: String) -> String:
+	var v := String(t.extra.get(k, DEFAULT.get(k, ""))) if t is Toy else ""
+	return v if (SETTINGS.get(k, []) as Array).has(v) else String(DEFAULT.get(k, ""))
+
+
+## Changes a setting. False if `t` doesn't have it, or `v` isn't one of its
+## choices (a friend's copy of the game sent something odd).
+static func set_setting(t, k: String, v: String) -> bool:
+	if not settings_of(t).has(k) or not (SETTINGS[k] as Array).has(v):
+		return false
+	if v == String(DEFAULT[k]):
+		t.extra.erase(k)
+	else:
+		t.extra[k] = v
+	return true
+
+
+## The settings that aren't the usual, for saving ({} for most toys).
+static func save_settings(t) -> Dictionary:
+	var out := {}
+	for k: String in settings_of(t):
+		if setting(t, k) != String(DEFAULT[k]):
+			out[k] = setting(t, k)
+	return out
+
+
+static func load_settings(t, d: Dictionary) -> void:
+	for k in d:
+		set_setting(t, String(k), String(d[k]))
+
+
+## The settings as a few bits for a friend's snapshot (on top of the toy's
+## other yes/noes, from bit SETTING_BITS): which ammo (3 bits), tempo (2),
+## power (2) and reverse (1).
+static func pack_settings(t) -> int:
+	if settings_of(t).is_empty():
+		return 0
+	var n := AMMO.find(setting(t, "ammo")) | (TEMPOS.find(setting(t, "tempo")) << 3) \
+		| (POWERS.find(setting(t, "power")) << 5) | (int(setting(t, "rev") == "on") << 7)
+	return n << SETTING_BITS
+
+
+## A friend's copy: the settings from the snapshot bits (pack_settings).
+static func unpack_settings(t, bits: int) -> void:
+	if settings_of(t).is_empty():
+		return
+	var n := bits >> SETTING_BITS
+	set_setting(t, "ammo", AMMO[clampi(n & 7, 0, AMMO.size() - 1)])
+	set_setting(t, "tempo", TEMPOS[clampi((n >> 3) & 3, 0, TEMPOS.size() - 1)])
+	set_setting(t, "power", POWERS[clampi((n >> 5) & 3, 0, POWERS.size() - 1)])
+	set_setting(t, "rev", "on" if (n >> 7) & 1 else "off")
+
+
+## How long a Blinky Timer stays on (and then off), in seconds.
+static func tempo_secs(t) -> float:
+	return float(TEMPO_SECS.get(setting(t, "tempo"), 1.0))
+
+
+## How hard a Motor, Fan, Conveyor Belt or Rocket goes (1 = the usual), and
+## if `signed`, negative when it's set to ↔ Reverse.
+static func power_k(t, signed := true) -> float:
+	var k := float(POWER_K.get(setting(t, "power"), 1.0))
+	return k * rev_sign(t) if signed else k
+
+
+## -1 when a machine is set to ↔ Reverse, else 1.
+static func rev_sign(t) -> float:
+	return -1.0 if setting(t, "rev") == "on" else 1.0
+
+
+## "source" for a battery, switch, button or timer (anything that makes power),
+## "use" for things a wire switches on (machines, lamps, booms...), else "".
+## (The Wire tool lights them up gold and green: Highlight.)
+static func power_role(t) -> String:
+	if not (t is Toy):
+		return ""
+	var p := String(t.def.get("power", ""))
+	if is_source(t) or p == "source":
+		return "source"
+	if p == "use" or p == "logic" or WIRED_BOOMS.has(t.id) or t.id == "saucer":
+		return "use"
+	return ""

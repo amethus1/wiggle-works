@@ -52,7 +52,9 @@ static func dot_texture() -> Texture2D:
 
 static func animates(t) -> bool:
 	return (t.id in ANIMATED and t.is_on()) or t.fuse >= 0.0 or t.electric > 0.05 or t.bubble_t > 0.0 \
-		or (t.id == "bell" and t.cooldown > 0.0)   # (a dinged bell wobbles)
+		or (t.id == "bell" and t.cooldown > 0.0) \
+		or (ToyKit.KIT.has(t.id) and ToyKit.animates(t)) \
+		or (MiniGames.IDS.has(t.id) and MiniGames.animates(t))   # (a dinged bell wobbles; 🎛️ a laser, a swirling portal; 🏆 a sign lighting up)
 
 
 ## Toys whose picture changes now and then all by itself: a blinking light (C4,
@@ -293,7 +295,7 @@ static func draw_toy(ci: CanvasItem, t, origin := Vector2.ZERO, zoom := 1.0) -> 
 		"fan":
 			panel(ci, box, 6.0, col)
 			ci.draw_circle(Vector2(0, -h * 0.05), w * 0.4, Color("dfe6e9"), true, -1.0, true)
-			var spin := tm * 18.0 if t.is_on() else 0.3
+			var spin := tm * 18.0 * ToyLogic.power_k(t) if t.is_on() else 0.3   # (🔥 turbo spins faster, ↔ reverse backwards)
 			for i in 3:
 				var a := spin + TAU * i / 3.0
 				ci.draw_colored_polygon(ellipse(Vector2(0, -h * 0.05) + Vector2.from_angle(a) * w * 0.2, w * 0.18, w * 0.08, 12, a), col.darkened(0.2))
@@ -333,10 +335,12 @@ static func draw_toy(ci: CanvasItem, t, origin := Vector2.ZERO, zoom := 1.0) -> 
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(-w * 0.5, -h * 0.4), Vector2(-w * 0.85, 0), Vector2(-w * 0.5, h * 0.4)]), Color(2.4, 1.3, 0.3))
 		"rocket":
 			if t.is_on():
-				var fl := 0.8 + 0.3 * sin(tm * 40.0)
-				var flame := PackedVector2Array([Vector2(-w * 0.5, -h * 0.3), Vector2(-w * 0.5 - h * 1.6 * fl, 0), Vector2(-w * 0.5, h * 0.3)])
+				# (a 🔥 turbo flame is longer; ↔ reversed, it comes out of the nose)
+				var fl := (0.8 + 0.3 * sin(tm * 40.0)) * sqrt(ToyLogic.power_k(t, false))
+				var e := -ToyLogic.rev_sign(t)
+				var flame := PackedVector2Array([Vector2(w * 0.5 * e, -h * 0.3), Vector2((w * 0.5 + h * 1.6 * fl) * e, 0), Vector2(w * 0.5 * e, h * 0.3)])
 				ci.draw_colored_polygon(flame, Color(2.2, 1.2, 0.3))
-				ci.draw_colored_polygon(PackedVector2Array([Vector2(-w * 0.5, -h * 0.15), Vector2(-w * 0.5 - h * 0.9 * fl, 0), Vector2(-w * 0.5, h * 0.15)]), Color(2.6, 2.4, 1.6))
+				ci.draw_colored_polygon(PackedVector2Array([Vector2(w * 0.5 * e, -h * 0.15), Vector2((w * 0.5 + h * 0.9 * fl) * e, 0), Vector2(w * 0.5 * e, h * 0.15)]), Color(2.6, 2.4, 1.6))
 			panel(ci, Rect2(-w * 0.5, -h * 0.5, w * 0.75, h), h * 0.4, col)
 			var nose := PackedVector2Array([Vector2(w * 0.25, -h * 0.5), Vector2(w * 0.5, 0), Vector2(w * 0.25, h * 0.5)])
 			ci.draw_colored_polygon(nose, Color("ff4757"))
@@ -350,11 +354,15 @@ static func draw_toy(ci: CanvasItem, t, origin := Vector2.ZERO, zoom := 1.0) -> 
 			ci.draw_circle(Vector2(0, -h * 0.25), 4.0, Color("2d3436"), true, -1.0, true)
 		"conveyor":
 			panel(ci, box, h * 0.5, Color("2d3436"))
-			var off := fmod(tm * 60.0, 22.0) if t.is_on() else 0.0
+			# (the stripes run faster on 🔥 turbo, and point the other way on ↔ reverse)
+			var dir := ToyLogic.rev_sign(t)
+			var off := fposmod(tm * 60.0 * ToyLogic.power_k(t), 22.0) if t.is_on() else 0.0
 			var x := -w * 0.5 + off
 			while x < w * 0.45:
-				ci.draw_line(Vector2(x, -h * 0.25), Vector2(x + 6, 0), Color("ffd43b"), 2.5, true)
-				ci.draw_line(Vector2(x + 6, 0), Vector2(x, h * 0.25), Color("ffd43b"), 2.5, true)
+				var tip := x + 6.0 if dir > 0.0 else x
+				var tail := x if dir > 0.0 else x + 6.0
+				ci.draw_line(Vector2(tail, -h * 0.25), Vector2(tip, 0), Color("ffd43b"), 2.5, true)
+				ci.draw_line(Vector2(tip, 0), Vector2(tail, h * 0.25), Color("ffd43b"), 2.5, true)
 				x += 22.0
 			ci.draw_circle(Vector2(-w * 0.5 + h * 0.5, 0), h * 0.3, Color("b2bec3"), true, -1.0, true)
 			ci.draw_circle(Vector2(w * 0.5 - h * 0.5, 0), h * 0.3, Color("b2bec3"), true, -1.0, true)
@@ -516,6 +524,8 @@ static func draw_toy(ci: CanvasItem, t, origin := Vector2.ZERO, zoom := 1.0) -> 
 			panel(ci, box, 5.0, col)
 			for i in 3:
 				ball(ci, Vector2(-w * 0.25 + i * w * 0.25, -h * 0.55), h * 0.28, Color("4b5320"))
+		"helmet" when t.letter != "":
+			TrickArt.hat_toy(ci, t, col)   # (knocked off someone: it keeps its look)
 		"helmet":
 			var dome := PackedVector2Array()
 			for i in 13:
@@ -610,6 +620,16 @@ static func draw_toy(ci: CanvasItem, t, origin := Vector2.ZERO, zoom := 1.0) -> 
 			ball(ci, Vector2.ZERO, r, Color("6e2c00"))
 			for i in 4:
 				ci.draw_circle(Vector2.from_angle(i * 1.7) * r * 0.5, r * 0.2, Color(2.4, 1.0, 0.25), true, -1.0, true)
+		_ when SetpieceArt.TOY_IDS.has(t.id):
+			SetpieceArt.draw_toy(ci, t, col, r)   # (🎪 world toys' apples and snowballs)
+		_ when TrickArt.TOY_IDS.has(t.id):
+			TrickArt.draw_toy(ci, t, col, s, f, tm)   # (🧩 popped limbs, 🎒 things to wear)
+		_ when KitArt.IDS.has(t.id):
+			KitArt.draw(ci, t, col, s, f, tm)   # (🎛️ the contraption kit)
+		_ when MiniArt.IDS.has(t.id):
+			MiniArt.draw(ci, t, col, s, f, tm)   # (🏆 the mini-games)
+		_ when RideArt.IDS.has(t.id):
+			RideArt.draw(ci, t, col, s, f, tm)   # (🪑 the Ride Seat)
 		_:
 			if t.shape_kind == "circle":
 				ball(ci, Vector2.ZERO, r, col)

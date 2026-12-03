@@ -4,8 +4,10 @@ class_name NetCommon
 const PORT := 24700
 const BEACON_PORT := 24701
 const GAME_ID := "wiggle-works"
-const VERSION := 4             # 2: fighters' health, personality and weapon are in snapshots; 3: small snapshots (NetDelta);
-                               # 4: links are a table, fighters' yes/noes are one field, a uid can come back as something else
+const VERSION := 5             # 2: fighters' health, personality and weapon are in snapshots; 3: small snapshots (NetDelta);
+                               # 4: links are a table, fighters' yes/noes are one field, a uid can come back as something else;
+                               # 5: new commands (📦 blueprint, move, erase_many...); fighters' nails, links on their limbs;
+                               #    🎮 a played fighter's weapon readiness, gamepad aim (rx, ry)
 ## What both sides are told when a friend's copy of the game isn't the same version.
 const WRONG_VERSION := "Your friend has a different version: update both games."
 const MAX_FRIENDS := 7
@@ -115,7 +117,7 @@ static func local_addresses() -> Array:
 ## (KEY: what a toy, Wiggly or fighter is. If a number comes back as
 ## something else, a friend gets all of it and makes its copy again.)
 const TOYS := [NetDelta.STR | NetDelta.KEY, NetDelta.V2, NetDelta.ANG, NetDelta.F32, NetDelta.FIX16, NetDelta.STR, NetDelta.STR,
-	NetDelta.U32, NetDelta.F32 | NetDelta.KEY, NetDelta.FIX32, NetDelta.STR]
+	NetDelta.U32, NetDelta.F32 | NetDelta.KEY, NetDelta.FIX32, NetDelta.STR, NetDelta.STR]
 const WIGS := [NetDelta.STR | NetDelta.KEY, NetDelta.F32, NetDelta.STR, NetDelta.PTS, NetDelta.STR, NetDelta.V2S, NetDelta.U32,
 	NetDelta.FIX32, NetDelta.V2, NetDelta.FIX16]
 ## A fighter: the fields that change all the time come first (a row where
@@ -123,27 +125,35 @@ const WIGS := [NetDelta.STR | NetDelta.KEY, NetDelta.F32, NetDelta.STR, NetDelta
 ## (F_*), so there's room for more (a table can have NetDelta.MAX_FIELDS).
 ##   0 middle, 1 walk (how far round its legs' swing is), 2 aim, 3 move, 4 swing, 5 facing, 6 flags,
 ##   7 state, 8 ragdoll part names, 9 their pose (see _pose), 10 mood, 11 health, 12 size,
-##   13 type, 14 team, 15 helmet, 16 paint, 17 most health, 18 personality, 19 weapon
+##   13 type, 14 team, 15 helmet, 16 paint, 17 most health, 18 personality, 19 weapon,
+##   20 its nailed limbs (a bit each, FighterArt.NAIL_PARTS, a beast's too: nearly always 0, so free),
+##   21 🎮 how ready its weapon is, only for one someone plays (PlayAim.ready_state: null otherwise, so free),
+##   22 🧩 its limb tricks: popped-off limbs, band-aids, a jetpack... (FighterTricks.net_look: "" nearly always, so free)
+##   23 🎩 its style: a hat, a scarf or cape ("crown/cape", FighterCharm.net_style: "" nearly always, so free)
 const FIGHTERS := [NetDelta.V2, NetDelta.ANG, NetDelta.FIX16, NetDelta.FIX16, NetDelta.FIX16, NetDelta.FIX16, NetDelta.U16,
 	NetDelta.STR, NetDelta.STR, NetDelta.POSE, NetDelta.STR, NetDelta.FIX32, NetDelta.F32,
-	NetDelta.STR | NetDelta.KEY, NetDelta.STR, NetDelta.STR, NetDelta.STR, NetDelta.FIX32, NetDelta.STR, NetDelta.STR]
+	NetDelta.STR | NetDelta.KEY, NetDelta.STR, NetDelta.STR, NetDelta.STR, NetDelta.FIX32, NetDelta.STR, NetDelta.STR,
+	NetDelta.U32, NetDelta.NUMS, NetDelta.STR, NetDelta.STR]
 const F_GROUNDED := 1
 const F_ARMOR := 2
 const F_SHIELD := 4
 const F_BURNING := 8
 const F_PLAYED := 16        # someone's playing it
+const F_FLOP := 32          # 🤸 flopped (stays down)
 ## A rope, spring, glue, hinge or wire, by its own number (see _link_id):
-##   0, 1 where each end is, only if it's on a fighter (see _link_end), 2 power on (wires), 3 kind,
-##   4 end a's thing, 5 which jelly point of a Wiggly (or ON_TOY or LOOSE), 6 where on the toy,
+##   0, 1 where each end is, only if it's loose on a fighter (see _link_end), 2 power on (wires), 3 kind,
+##   4 end a's thing, 5 which jelly point of a Wiggly (or ON_TOY, LOOSE, or ON_PART - which limb),
+##   6 where on the toy (or on the limb),
 ##   7, 8, 9 the same for end b, 10 how long a rope is (so it sags)
 ## A friend puts an end on a toy or a Wiggly where its own copy of that is
 ## (so a contraption swinging about costs nothing, and the rope stays on it).
 const LINKS := [NetDelta.V2, NetDelta.V2, NetDelta.BOOL, NetDelta.STR, NetDelta.U32, NetDelta.INT, NetDelta.V2,
 	NetDelta.U32, NetDelta.INT, NetDelta.V2, NetDelta.FIX32]
 const ON_TOY := -1
-const LOOSE := -2           # (on a fighter: where it is goes in the snapshot)
+const LOOSE := -2           # (where it is goes in the snapshot)
+const ON_PART := -10        # on a fighter's limb: ON_PART - its place in FighterArt.NAIL_PARTS
 ## ...and the single values (sent only when they change).
-const SINGLES := ["players", "plats", "liqs", "st"]
+const SINGLES := ["players", "plats", "liqs", "st", "sp", "dfs"]
 static var TABLES: Array = [["toys", PackedInt32Array(TOYS)], ["wigs", PackedInt32Array(WIGS)], ["fighters", PackedInt32Array(FIGHTERS)],
 	["links", PackedInt32Array(LINKS)]]
 
@@ -213,15 +223,22 @@ static func _link_id(w: World, l: Link) -> int:
 
 
 ## One end of a link for a snapshot: [the thing it's on, which jelly point
-## (or ON_TOY, or LOOSE), where on the toy, where it is]. Where it is is only
-## sent for an end a friend can't put on its own copy (a fighter's hand...):
-## for the rest it's always nothing, so it never changes.
-static func _link_end(body: PhysicsBody2D, local: Vector2, at: Vector2) -> Array:
+## (or ON_TOY, LOOSE, or ON_PART - a fighter's limb), where on the toy (or
+## the limb), where it is]. Where it is is only sent for an end a friend
+## can't put on its own copy (glue on someone standing...): for the rest
+## it's always nothing, so it never changes.
+static func _link_end(body: PhysicsBody2D, local: Vector2, at: Vector2, part := "", k := Vector2.ZERO, kind := "") -> Array:
 	if body is Toy:
 		return [(body as Toy).uid, ON_TOY, local, Vector2.ZERO]
 	if body is JellyPoint and body.wiggly is Wiggly:
 		return [int(body.wiggly.uid), int(body.index), Vector2.ZERO, Vector2.ZERO]
 	if body is FighterPart and body.fighter is Fighter:
+		# on a limb: a friend puts it on that limb of its copy (moving with it, for nothing)
+		var i := FighterArt.NAIL_PARTS.find(part)
+		if i >= 0 and (body as FighterPart).part == part:
+			return [int(body.fighter.uid), ON_PART - i, local, Vector2.ZERO]
+		if i >= 0 and (body as FighterPart).part == "body" and not (kind in ["glue", "hinge"]):
+			return [int(body.fighter.uid), ON_PART - i, k, Vector2.ZERO]
 		return [int(body.fighter.uid), LOOSE, Vector2.ZERO, at]
 	return [0, LOOSE, Vector2.ZERO, at]
 
@@ -235,19 +252,25 @@ static func snapshot(game) -> Dictionary:
 		if t is Toy:
 			var bits := int(t.on) | (int(t.is_on()) << 1) | (int(t.frozen_t > 0.0) << 2) | (int(t.bubble_t > 0.0) << 3) \
 				| (int(t.electric > 0.05) << 4) | (int(t.nailed) << 5) | (int(t.fuse >= 0.0) << 6) \
-				| (int(t.extra.get("pressed", false)) << 7) | (int(t.extra.get("blink", false)) << 8)
+				| (int(t.extra.get("pressed", false)) << 7) | (int(t.extra.get("blink", false)) << 8) \
+				| ToyLogic.pack_settings(t)   # (a machine's setting pills, from bit 20)
 			toys.append([t.uid, t.id, t.global_position, t.rotation, t.size_scale, t.facing, t.paint.to_html() if t.paint.a > 0.0 else "",
-				t.letter, bits, t.r if t.def.get("part", false) else 0.0, float(t.extra.get("tt", 0.0)), t.color.to_html()])
+				t.letter, bits, t.r if t.def.get("part", false) else 0.0, float(t.extra.get("tt", t.extra.get("rider", 0))), t.color.to_html(),
+				ToyKit.net_state(t)])   # (🎛️ a gadget's look: "" for other toys)
 		elif t is Wiggly:
 			var bits := int(t.frozen_t > 0.0) | (int(t.bubble_t > 0.0) << 1) | (int(t.electric > 0.0) << 2) | (int(t.special_t > 0.0) << 3)
 			wigs.append([t.uid, t.kind, t.size, t.paint.to_html() if t.paint.a > 0.0 else "", t.pts, t.mood, t.look, bits, t.angle, t.com_vel, t.puff])
 	var fs: Array = []
 	for f in w.fighters():
 		var flags := (F_GROUNDED if f.grounded else 0) | (F_ARMOR if f.body_armor else 0) | (F_SHIELD if f.shield else 0) \
-			| (F_BURNING if f.burning > 0.0 else 0) | (F_PLAYED if f.player_id >= 0 else 0)
+			| (F_BURNING if f.burning > 0.0 else 0) | (F_PLAYED if f.player_id >= 0 else 0) | (F_FLOP if f.flopped else 0)
+		var nailed := 0
+		for n: Dictionary in f.nails:
+			nailed |= 1 << maxi(0, FighterArt.NAIL_PARTS.find(String(n.part)))
 		var e := [f.uid, f.center(), f.walk, f.aim, f.move, f.swing, f.facing, flags,
 			f.state, "", PackedInt32Array(), f.mood, f.hp, f.size,
-			f.type, f.team, f.helmet, f.paint.to_html() if f.paint.a > 0.0 else "", f.max_hp, f.pers, f.weapon_id]
+			f.type, f.team, f.helmet, f.paint.to_html() if f.paint.a > 0.0 else "", f.max_hp, f.pers, f.weapon_id, nailed,
+			PlayAim.ready_state(f) if f.player_id >= 0 else null, FighterTricks.net_look(f), FighterCharm.net_style(f)]
 		# a ragdoll's parts: their names, and where each is from its middle (see _pose)
 		if f.state != "stand":
 			var c := Vector2((f.center() * 8.0).round()) / 8.0
@@ -273,12 +296,13 @@ static func snapshot(game) -> Dictionary:
 	var links: Array = []
 	for l: Link in w.links:
 		if not l.broken and l.valid():
-			var ea := _link_end(l.a, l.la, l.world_a())
-			var eb := _link_end(l.b, l.lb, l.world_b())
+			var ea := _link_end(l.a, l.la, l.world_a(), l.part_a, l.ka, l.kind)
+			var eb := _link_end(l.b, l.lb, l.world_b(), l.part_b, l.kb, l.kind)
 			links.append([_link_id(w, l), ea[3], eb[3], l.signal_on, l.kind, ea[0], ea[1], ea[2], eb[0], eb[1], eb[2], l.rest])
 	return {"m": "snap", "toys": toys, "wigs": wigs, "links": links, "players": game.net.players_snapshot(),
-		"fighters": fs, "plats": plats, "liqs": liqs,
-		"st": [w.paused, w.night, w.gravity_id, w.time_scale, w.allow_world_actions, w.world_id, w.battle_on]}
+		"fighters": fs, "plats": plats, "liqs": liqs, "sp": Setpieces.snapshot(w), "dfs": Defense.net_state(w),
+		"st": [w.paused, w.night, w.gravity_id, w.time_scale, w.allow_world_actions, w.world_id, w.battle_on,
+			WorldBattle.can_rematch(w)]}
 
 
 ## Applies a host snapshot to a puppet world.
@@ -302,6 +326,9 @@ static func apply_snapshot(game, s: Dictionary) -> void:
 		if st.size() > 6:
 			changed = changed or w.battle_on != bool(st[6])
 			w.battle_on = bool(st[6])
+		if st.size() > 7:
+			changed = changed or w.rematch_ready != bool(st[7])
+			w.rematch_ready = bool(st[7])     # (is there a ⏮ Rematch: WorldBattle.can_rematch)
 		if changed and game.hud:
 			game.hud.refresh()
 	# first take away what the host no longer has, so nothing new lands on its number
@@ -352,8 +379,12 @@ static func apply_snapshot(game, s: Dictionary) -> void:
 		t.fuse = 1.0 if bits & 64 else -1.0
 		t.extra.pressed = bits & 128 != 0
 		t.extra.blink = bits & 256 != 0
+		ToyLogic.unpack_settings(t, bits)
 		t.extra.tt = float(e[10])
-		t.extra.art = str(bits)
+		var kit := String(e[12]) if (e as Array).size() > 12 else ""
+		if kit != "":
+			ToyKit.apply_net(t, kit)
+		t.extra.art = str(bits) + kit
 		ToyLogic.update_light(w, t)
 	for e in s.get("wigs", []):
 		var uid: int = e[0]
@@ -414,6 +445,18 @@ static func apply_snapshot(game, s: Dictionary) -> void:
 		f.shield = flags & F_SHIELD != 0
 		f.burning = 1.0 if flags & F_BURNING else 0.0
 		f.player_id = 0 if flags & F_PLAYED else -1
+		f.flopped = flags & F_FLOP != 0
+		f.net["nails"] = int(e[21]) if e.size() > 21 and e[21] is int else 0
+		f.net["hud"] = e[22] if e.size() > 22 and e[22] is Array else null     # (🎮 the play bar: PlayAim.ready_state)
+		var tl := String(e[23]) if e.size() > 23 and e[23] is String else ""   # (🧩 limb tricks: FighterTricks.net_look)
+		if tl != String(f.net.get("tl", "")):
+			f.net["tl"] = tl
+			f.net["look"] = FighterTricks.parse_look(tl)
+		f.tricks = tl != ""
+		var sty := String(e[24]) if e.size() > 24 and e[24] is String else ""   # (🎩 FighterCharm.net_style)
+		if sty != String(f.net.get("sty", "")):
+			f.net["sty"] = sty
+			FighterCharm.net_apply(f, sty)
 		f.paint = Color(String(e[17])) if String(e[17]) != "" else Color(0, 0, 0, 0)
 		f.net["st"] = st_now
 		if st_now in ["stand", "ragdoll", "dead"]:
@@ -458,6 +501,9 @@ static func apply_snapshot(game, s: Dictionary) -> void:
 			w.add_liquid(e[0], String(e[1]))
 		w._cut_water()
 	_apply_links(w, s.get("links", []))
+	Seats.apply_net(w)   # 🪑 who's in which seat (a seat's spare number: its rider)
+	Setpieces.apply_snapshot(w, s.get("sp"))   # 🎪 World toys: on or off, their clock, a lever, eggs...
+	Defense.apply_net(game, s.get("dfs"))      # 🌊 Trap Defense: the wave, coins, the flag
 
 
 ## The links for LinkView ({k, a, b, on, r, id}), each kept from one
@@ -498,6 +544,12 @@ static func _end_at(w: World, end: Array, cur: Variant, k: float) -> Variant:
 		return (t as Toy).to_global(end[2]) if is_instance_valid(t) and t is Toy else null
 	if idx >= 0:
 		return t.pts[idx] if is_instance_valid(t) and t is Wiggly and idx < t.pts.size() else null
+	if idx <= ON_PART:
+		# on a fighter's limb: where that limb of our copy is (standing or a ragdoll)
+		var pi := ON_PART - idx
+		if is_instance_valid(t) and t is Fighter and pi < FighterArt.NAIL_PARTS.size() and end[2] is Vector2:
+			return (t as Fighter).limb_point(FighterArt.NAIL_PARTS[pi], end[2])
+		return null
 	var to: Vector2 = end[3]
 	if cur is Vector2 and (cur as Vector2).distance_to(to) < 300.0:
 		return (cur as Vector2).lerp(to, k)
@@ -570,6 +622,7 @@ static func interpolate(w: World, dt: float, real_dt := -1.0) -> void:
 			t.blink_t -= dt
 			if t.blink_t < -0.12:
 				t.blink_t = randf_range(1.8, 4.5)
+	Seats.puppet_tilt(w)   # (🪑 riders tip over with their seats)
 	# links: their ends go with the toys and Wigglies they're on
 	for l: Dictionary in w.link_view.remote_links:
 		var pa: Variant = _end_at(w, l.ends[0], l.a, k)

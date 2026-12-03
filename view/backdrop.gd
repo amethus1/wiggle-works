@@ -18,6 +18,9 @@ var _painter: Control          # whichever layer is being painted (the helpers b
 var _static_key := []
 const LIVE_SCENERY := ["sea", "factory", "volcano", "clouds"]   # scenery with moving parts
 const CLOUDY := ["meadow", "candy", "frosty", "lagoon", "clouds"]
+const NIGHT_FADE := 0.6        # seconds day and night take to fade into each other
+var night_k := 0.0             # 0 day .. 1 night (a new world starts at its own, straight away)
+var _night_world := ""
 
 
 func _ready() -> void:
@@ -37,19 +40,28 @@ func _layer(paint: Callable) -> Control:
 	return c
 
 
-func _process(_d: float) -> void:
+func _process(d: float) -> void:
 	var id: String = world.world_id if world else "meadow"
 	var night: bool = world.night if world else false
-	var key := [_sky.size, cam_pos, cam_zoom, id, night]
+	# 🌙 day and night fade into each other (the world's tint too: World.set_night)
+	var want := 1.0 if night else 0.0
+	if id != _night_world:
+		_night_world = id
+		night_k = want
+	elif night_k != want:
+		night_k = move_toward(night_k, want, d / maxf(0.1, Engine.time_scale) / NIGHT_FADE)
+	if world is World:
+		(world as World).night_tint.color = Color.WHITE.lerp(World.NIGHT_TINT, smoothstep(0.0, 1.0, night_k))
+	var key := [_sky.size, cam_pos, cam_zoom, id, snappedf(night_k, 0.04)]
 	if key != _static_key:
 		_static_key = key
 		_sky.queue_redraw()
 		_far.queue_redraw()
 	elif String(Worlds.sky(id).layer) in LIVE_SCENERY:
 		_far.queue_redraw()
-	if night or id == "moon" or _stars.get_meta("drawn", false):
+	if night_k > 0.0 or id == "moon" or _stars.get_meta("drawn", false):
 		_stars.queue_redraw()
-	if (id in CLOUDY and not night) or _clouds.get_meta("drawn", false):
+	if id in CLOUDY or _clouds.get_meta("drawn", false):
 		_clouds.queue_redraw()
 
 
@@ -58,28 +70,32 @@ func _paint_sky() -> void:
 	var sz := _painter.size
 	var id: String = world.world_id if world else "meadow"
 	var sky: Dictionary = Worlds.sky(id)
-	var night: bool = world.night if world else false
-	var top: Color = Worlds.NIGHT_SKY.top if night and id != "toyroom" else sky.top
-	var bottom: Color = Worlds.NIGHT_SKY.bottom if night and id != "toyroom" else sky.bottom
-	if night and id == "toyroom":
-		top = top.darkened(0.6)
-		bottom = bottom.darkened(0.55)
+	var k := smoothstep(0.0, 1.0, night_k)
+	var top: Color = sky.top
+	var bottom: Color = sky.bottom
+	if id == "toyroom":
+		top = top.lerp(top.darkened(0.6), k)
+		bottom = bottom.lerp(bottom.darkened(0.55), k)
+	else:
+		top = top.lerp(Worlds.NIGHT_SKY.top, k)
+		bottom = bottom.lerp(Worlds.NIGHT_SKY.bottom, k)
 	_painter.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(sz.x, 0), sz, Vector2(0, sz.y)]),
 		PackedColorArray([top, top, bottom, bottom]))
-	if not (night or id == "moon") and sky.get("sun", false):
-		var sun := Vector2(sz.x * 0.82, sz.y * 0.16)
-		_painter.draw_circle(sun, 90.0, Color(1, 0.95, 0.6, 0.15))
-		_painter.draw_circle(sun, 64.0, Color(1, 0.95, 0.6, 0.25))
-		_painter.draw_circle(sun, 44.0, Color(1.4, 1.25, 0.7))
+	if k < 1.0 and id != "moon" and sky.get("sun", false):
+		var sun := Vector2(sz.x * 0.82, sz.y * (0.16 + 0.1 * k))
+		var a := 1.0 - k
+		_painter.draw_circle(sun, 90.0, Color(1, 0.95, 0.6, 0.15 * a))
+		_painter.draw_circle(sun, 64.0, Color(1, 0.95, 0.6, 0.25 * a))
+		_painter.draw_circle(sun, 44.0, Color(1.4, 1.25, 0.7, a))
 
 
 func _paint_stars() -> void:
 	_painter = _stars
 	var sz := _painter.size
 	var id: String = world.world_id if world else "meadow"
-	var night: bool = world.night if world else false
-	_stars.set_meta("drawn", night or id == "moon")
-	if not (night or id == "moon"):
+	var k := 1.0 if id == "moon" else smoothstep(0.0, 1.0, night_k)
+	_stars.set_meta("drawn", k > 0.0)
+	if k <= 0.0:
 		return
 	var tm := Time.get_ticks_msec() / 1000.0
 	var px := -cam_pos.x * 0.08
@@ -88,28 +104,33 @@ func _paint_stars() -> void:
 	for i in 140:
 		var p := Vector2(fposmod(rng.randf() * sz.x * 1.5 + px * 0.5, sz.x), rng.randf() * sz.y * 0.75)
 		var tw := 0.5 + 0.5 * sin(tm * rng.randf_range(1.0, 3.0) + i)
-		_painter.draw_circle(p, rng.randf_range(0.8, 2.2), Color(1.3, 1.3, 1.5, 0.4 + 0.6 * tw))
-	var moon := Vector2(sz.x * 0.78, sz.y * 0.18)
-	_painter.draw_circle(moon, 70.0, Color(1, 1, 0.9, 0.08))
-	_painter.draw_circle(moon, 42.0, Color(1.25, 1.22, 1.1))
-	_painter.draw_circle(moon + Vector2(-12, -8), 8.0, Color(0.85, 0.85, 0.8))
-	_painter.draw_circle(moon + Vector2(14, 12), 6.0, Color(0.85, 0.85, 0.8))
+		_painter.draw_circle(p, rng.randf_range(0.8, 2.2), Color(1.3, 1.3, 1.5, (0.4 + 0.6 * tw) * k))
+	var moon := Vector2(sz.x * 0.78, sz.y * (0.28 - 0.1 * k))
+	_painter.draw_circle(moon, 70.0, Color(1, 1, 0.9, 0.08 * k))
+	_painter.draw_circle(moon, 42.0, Color(1.25, 1.22, 1.1, k))
+	_painter.draw_circle(moon + Vector2(-12, -8), 8.0, Color(0.85, 0.85, 0.8, k))
+	_painter.draw_circle(moon + Vector2(14, 12), 6.0, Color(0.85, 0.85, 0.8, k))
 
 
 func _paint_clouds() -> void:
 	_painter = _clouds
 	var sz := _painter.size
 	var id: String = world.world_id if world else "meadow"
-	var night: bool = world.night if world else false
 	_clouds.set_meta("drawn", false)
-	if not (id in CLOUDY) or night:
+	if not (id in CLOUDY):
 		return
 	_clouds.set_meta("drawn", true)
+	# 🌙 moonlit at night: blue-grey, see-through, silver along the top
+	var k := smoothstep(0.0, 1.0, night_k)
+	var col := Color(1, 1, 1, 0.9).lerp(Color(0.5, 0.56, 0.82, 0.55), k)
 	var tm := Time.get_ticks_msec() / 1000.0
 	var px := -cam_pos.x * 0.08
 	for i in 4:
 		var cx := fposmod(i * 420.0 + tm * (12.0 + i * 3.0) + px * 0.3, sz.x + 400.0) - 200.0
-		_cloud(Vector2(cx, sz.y * (0.12 + 0.07 * i)), 1.0 - i * 0.12, Color(1, 1, 1, 0.9))
+		var c := Vector2(cx, sz.y * (0.12 + 0.07 * i))
+		_cloud(c, 1.0 - i * 0.12, col)
+		if k > 0.0:
+			_painter.draw_arc(c + Vector2(0, 6), 46.0 * (1.0 - i * 0.12), PI * 1.15, PI * 1.85, 12, Color(0.9, 0.92, 1.0, 0.35 * k), 3.0, true)
 
 
 func _paint_far() -> void:
@@ -117,16 +138,16 @@ func _paint_far() -> void:
 	var sz := _painter.size
 	var id: String = world.world_id if world else "meadow"
 	var sky: Dictionary = Worlds.sky(id)
-	var night: bool = world.night if world else false
+	var night := night_k > 0.5
 	var tm := Time.get_ticks_msec() / 1000.0
 	var px := -cam_pos.x * 0.08
 	var py := -cam_pos.y * 0.05
 	# far scenery
 	var far: Color = sky.far
 	var far2: Color = sky.far2
-	if night:
-		far = far.darkened(0.55)
-		far2 = far2.darkened(0.55)
+	if night_k > 0.0:
+		far = far.darkened(0.55 * smoothstep(0.0, 1.0, night_k))
+		far2 = far2.darkened(0.55 * smoothstep(0.0, 1.0, night_k))
 	var horizon := sz.y * 0.62 + py * 3.0
 	match String(sky.layer):
 		"hills":

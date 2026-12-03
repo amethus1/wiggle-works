@@ -21,6 +21,11 @@ static func shove(f: Fighter, dv: Vector2, dmg := 0.0, from = null) -> void:
 	if f.state == "stand" and is_instance_valid(f.body):
 		if dv.length() >= f.knock_speed():
 			f.ragdoll(dv, true)
+		elif dv.length() >= f.knock_speed() * 0.6 and not f.beast and f.alive() and f.world.fighters().size() <= 60 \
+				and f.activate("stumble"):
+			# a smaller knock: it stumbles, arms out, and finds its feet (FighterRig)
+			for p in f.all_bodies():
+				p.linear_velocity += dv * 0.6
 		else:
 			f.body.linear_velocity += dv * 0.5
 	else:

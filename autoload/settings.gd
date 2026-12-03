@@ -37,7 +37,9 @@ var auto_update := true       # 🔄 look for a new version on GitHub when the g
 var smooth_3d := true         # 3D Battle: smooth (2x MSAA) edges; off is quicker on slow graphics cards (set_smooth_3d)
 var fullscreen := false       # 🖥️ ⚙️ Settings: the whole screen (set_fullscreen)
 var ui_scale := 1.0           # 🔍 ⚙️ Settings: how big buttons and words are (set_ui_scale; UI_SCALES)
+var world_toys := true        # 🎪 the 2D worlds' own moving toys: piano, ski lift, whale... (Worlds.set_world_toys)
 var shake_2d := 1.0           # 📳 ⚙️ Settings: how much the 2D playground's screen shakes (0, 0.5 or 1)
+var pop_limbs := true         # 🧩 ⚙️ Settings: pulled hard (or a War Hammer), a fighter's arm or leg pops off like a toy's (FighterTricks); off, it only stretches
 var testing := false          # tests and screenshots never write the save file
 var file := PATH              # where it's saved (tests point this somewhere else)
 var _unsaved := false         # counters changed since the last save
@@ -90,6 +92,8 @@ func load_settings() -> void:
 	fullscreen = bool(c.get_value("screen", "fullscreen", false))
 	ui_scale = _pick(float(c.get_value("screen", "ui_scale", 1.0)), UI_SCALES, 1.0)
 	shake_2d = _pick(float(c.get_value("screen", "shake_2d", 1.0)), SHAKES, 1.0)
+	world_toys = bool(c.get_value("play", "world_toys", true))
+	pop_limbs = bool(c.get_value("play", "pop_limbs", true))
 
 
 func save() -> void:
@@ -122,6 +126,8 @@ func _write() -> bool:
 	c.set_value("screen", "fullscreen", fullscreen)
 	c.set_value("screen", "ui_scale", ui_scale)
 	c.set_value("screen", "shake_2d", shake_2d)
+	c.set_value("play", "world_toys", world_toys)
+	c.set_value("play", "pop_limbs", pop_limbs)
 	return write_config(c, file)
 
 

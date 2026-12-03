@@ -118,6 +118,7 @@ static func load_slot(world: World, slot := 1) -> bool:
 	if not data is Dictionary:
 		return false
 	world.push_undo()
+	WorldBattle.forget(world)     # (⏮ Rematch was for the playground before)
 	world.restore(data as Dictionary)
 	return true
 

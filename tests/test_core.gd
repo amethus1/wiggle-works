@@ -421,7 +421,7 @@ func _melting_and_zaps() -> void:
 	w.load_world("canvas", false)
 	var bell := w.spawn_toy("bell", Vector2(-120, 260))
 	var cannon := w.spawn_toy("cannon", Vector2(120, 260))
-	await frames(30)
+	await frames(70)   # (the bell dings landing, then waits a moment before it can ding again)
 	var heard := {"ding": 0, "cannon": 0}
 	var listen := func(n: String, _a: Dictionary) -> void:
 		if heard.has(n):
@@ -641,6 +641,7 @@ func _lists() -> void:
 	w.fighters()
 	w.renumber(taker, brick.uid)
 	check(not w.toys().has(brick) and w.fighters().has(taker) and _same_lists(w), "and when a fighter takes over a toy's number")
+	brick.queue_free()   # (it's no one's now, so 🧹 Clear can't take it: it used to lie on the ground for later checks, nudging the Rocket Cart off)
 	w.apply_command(0, {"cmd": "clear"})
 	await frames(2)
 	check(_same_lists(w) and w.toys().is_empty() and w.fighters().is_empty(), "and after 🧹 Clear")

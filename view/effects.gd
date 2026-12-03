@@ -274,6 +274,8 @@ func do_flash(c: Color, a: float) -> void:
 # ----------------------------------------------------------------- events
 func handle(name: String, a: Dictionary) -> void:
 	var p: Vector2 = a.get("p", Vector2.ZERO)
+	if TrickArt.fx(self, name, p, a):
+		return   # (🧩 limb tricks: POP!, CLICK!, BONK!, CLANG!...)
 	match name:
 		"spawn":
 			burst(p, 14, Vector2(60, 200), Vector2(0.3, 0.6), Vector2(3, 6), Color(1.6, 1.5, 0.9), "star", 0.0, true)
@@ -324,6 +326,33 @@ func handle(name: String, a: Dictionary) -> void:
 			Sfx.play("link", p)
 		"snap":
 			Sfx.play("snap", p)
+		"snip":
+			# ✂️ the Eraser cut a rope, spring or wire: bits of it fly, SNIP!
+			var lc: Color = {"rope": Color("c8914f"), "spring": Color("74b9ff"), "wire": Color("5ad66a")}.get(String(a.get("k", "rope")), Color.WHITE)
+			burst(p, 10, Vector2(60, 220), Vector2(0.25, 0.5), Vector2(1.5, 3.0), lc, "dot", 0.9)
+			burst(p, 5, Vector2(40, 120), Vector2(0.2, 0.35), Vector2(2.5, 4.0), Color(1.8, 1.8, 1.8), "star", 0.0, true)
+			ring(p, 16.0, Color(1, 1, 1, 0.8), 0.2, 3.0)
+			pop(p + Vector2(0, -26), "SNIP!", Color("ff9ff3"), 24)
+			Sfx.play("snip", p)
+		"wand":
+			# 🪄 the Magic Wand's swirl: sparkles spiral in (pulling) or fly out (blasting)
+			var r := clampf(float(a.get("r", 300.0)), 40.0, 600.0)
+			var out := int(a.get("m", 0)) == 1
+			for i in 3:
+				var ang := randf() * TAU
+				var rr := randf_range(0.45, 0.95) * r
+				var at := p + Vector2.from_angle(ang) * (rr * 0.25 if out else rr)
+				var inward := -Vector2.from_angle(ang)
+				var v := (-inward * 420.0) if out else (inward * rr * 0.9 + inward.orthogonal() * 380.0)
+				_p(at, v, randf_range(0.5, 0.8), randf_range(2.5, 4.5), Color.from_hsv(randf_range(0.72, 0.95), 0.45, 1.8), "star", 0.0, true, 0.6)
+			Sfx.play("wand", p, 0.45)
+		"wand_blast":
+			var r := clampf(float(a.get("r", 300.0)), 40.0, 600.0)
+			ring(p, r * 0.8, Color(1.6, 1.3, 2.0, 0.85), 0.4, 6.0)
+			burst(p, 18, Vector2(200, 520), Vector2(0.3, 0.6), Vector2(3, 6), Color(1.6, 1.2, 2.0), "star", 0.0, true, 0.15)
+			pop(p + Vector2(0, -40), "WHOOSH!", Color("a29bfe"), 30)
+			add_shake(4.0)
+			Sfx.play("wand_blast", p)
 		"paint":
 			burst(p, 12, Vector2(60, 220), Vector2(0.3, 0.6), Vector2(3, 7), a.get("c", Color.WHITE), "dot", 0.9)
 			Sfx.play("paint", p)
@@ -464,6 +493,8 @@ func handle(name: String, a: Dictionary) -> void:
 			Sfx.play("merge", p)
 		"boom", "mega_boom":
 			_explode(p, float(a.get("r", 240.0)), name == "mega_boom")
+			if world is World:
+				Decor.poke(world, p, float(a.get("r", 240.0)) * 1.8)   # 🌳 trees and flowers lean away
 		"confetti":
 			var dir: Vector2 = a.get("dir", Vector2.UP)
 			for i in 70:
@@ -518,8 +549,14 @@ func handle(name: String, a: Dictionary) -> void:
 		"steam":
 			burst(p, 14, Vector2(20, 90), Vector2(0.6, 1.2), Vector2(10, 22), Color(1, 1, 1, 0.55), "soft", -0.3)
 			Sfx.play("steam", p)
+		"sp":
+			SetpieceArt.effect(self, p, a)     # 🎪 a world toy doing its thing (a piano note, the whale's geyser...)
+			if world is World:
+				Setpieces.relay(world, a)      # (a friend's copy of it moves along too)
 		"splash":
 			var s := clampf(float(a.get("s", 1.0)), 0.4, 2.5)
+			if world is World and is_instance_valid(world.water_view) and world.water_view.has_method("ripple"):
+				world.water_view.ripple(p, s)  # 💧 rings on the water
 			cone(p, Vector2.UP, 0.9, int(14 * s), Vector2(120, 380 * s), Vector2(0.4, 0.8), Vector2(2.5, 5), Color(0.75, 0.9, 1.0, 0.9), "dot", 1.0)
 			ring(p, 40.0 * s, Color(0.85, 0.97, 1.0, 0.8), 0.35, 3.0)
 			Sfx.play("splash", p, clampf(s, 0.4, 1.0))
@@ -708,11 +745,138 @@ func handle(name: String, a: Dictionary) -> void:
 			Sfx.play("nuke", null, 1.6)
 		"voice":
 			Sfx.play(String(a.get("v", "wee")), p, 0.7, 1.1 / maxf(0.5, float(a.get("s", 1.0))))
+		"beast":
+			_beast(String(a.get("k", "")), p, a)
 		"undo":
 			weather.clear()   # (undoing a Rain Shower or Big Wind stops it falling and blowing)
 			Sfx.play("undo", null, 0.6)
 		"nope":
 			Sfx.play("nope", null, 0.6)
+		"kit":
+			_kit(String(a.get("k", "")), p, a)
+		"game":
+			MiniArt.fx(self, String(a.get("k", "")), p, a)   # (🏆 goals, swishes, strikes: the mini-games)
+		"ride":
+			RideArt.fx(self, String(a.get("k", "")), p, a)   # (🪑 buckling in, hopping off, HONK!)
+
+
+## What beasts do with their jaws, trunks and tails (BeastAI): a dog bringing
+## a ball back, a T-Rex's CHOMP and toss, an elephant's trunk throw and its
+## water jet, a stegosaurus's tail batting things, sitting in a saddle.
+func _beast(k: String, p: Vector2, a: Dictionary) -> void:
+	match k:
+		"fetch":
+			pop(p + Vector2(0, -40), "WOOF!", Color("ffb142"), 26)
+			for i in 3:
+				_p(p + Vector2(-16 + i * 16, -20), Vector2(randf_range(-30, 30), -70), 1.0, 12.0, Color(2.0, 0.7, 1.0), "heart", 0.0, true)
+			Sfx.play("bark", p, 0.8)
+		"chomp":
+			pop(p + Vector2(0, -50), "CHOMP!", Color("ff6b6b"), 32)
+			burst(p, 8, Vector2(60, 200), Vector2(0.2, 0.4), Vector2(3, 5), Color(1, 1, 1, 0.9), "dot", 0.4)
+			add_shake(3.0)
+			Sfx.play("snap", p, 0.9, 0.8)
+			Sfx.play("growl", p, 0.7)
+		"toss":
+			# up they go, seeing stars
+			pop(p + Vector2(0, -60), "YEET!", Color("ffd43b"), 34)
+			burst(p, 14, Vector2(80, 260), Vector2(0.5, 1.0), Vector2(4, 7), Color(2.0, 1.8, 0.6), "star", 0.3, true)
+			Sfx.play("whoosh", p, 0.9)
+			Sfx.play("dizzy", p, 0.7)
+		"trunk":
+			burst(p, 5, Vector2(30, 90), Vector2(0.2, 0.4), Vector2(4, 8), Color(1, 1, 1, 0.5), "soft", -0.1)
+			Sfx.play("grab", p, 0.7, 0.7)
+		"yeet":
+			pop(p + Vector2(0, -50), "WHEEE!", Color("74b9ff"), 30)
+			cone(p, Vector2.UP, 0.8, 8, Vector2(60, 200), Vector2(0.3, 0.6), Vector2(6, 12), Color(1, 1, 1, 0.55), "soft", -0.1)
+			Sfx.play(String(a.get("v", "trumpet")), p, 0.8)
+			Sfx.play("whoosh", p, 0.6)
+		"splash":
+			cone(p, Vector2.UP, 1.0, 10, Vector2(80, 260), Vector2(0.3, 0.6), Vector2(2.5, 4.5), Color(0.75, 0.9, 1.0, 0.9), "dot", 1.0)
+			if a.get("out", false):
+				burst(p, 10, Vector2(20, 90), Vector2(0.6, 1.1), Vector2(10, 20), Color(1, 1, 1, 0.55), "soft", -0.3)
+				pop(p + Vector2(0, -40), "PSSSH!", Color("74b9ff"), 24)
+				Sfx.play("steam", p, 0.8)
+			else:
+				Sfx.play("splash", p, 0.35, 1.3)
+		"bat":
+			pop(p + Vector2(0, -36), "THWACK!", Color("ff9f43"), 28)
+			burst(p, 8, Vector2(80, 240), Vector2(0.2, 0.4), Vector2(3, 5), Color(2.0, 1.8, 0.6), "star", 0.2, true)
+			add_shake(2.0)
+			Sfx.play("thwack", p, 0.9)
+		"saddle":
+			pop(p + Vector2(0, -50), "Giddy-up!", Color("ff9f43"), 24)
+			burst(p, 10, Vector2(40, 160), Vector2(0.3, 0.6), Vector2(3, 6), Color(1.0, 0.75, 0.45, 0.9), "confetti", 0.3)
+			Sfx.play("boing", p, 0.6)
+
+
+## 🎛️ The contraption kit (ToyKit): sensors going off, pistons, portals, the
+## Circus Cannon's BOOM.
+func _kit(k: String, p: Vector2, a: Dictionary) -> void:
+	match k:
+		"beep":
+			ring(p, 26.0, Color(2.2, 0.5, 0.6), 0.3, 3.0)
+			Sfx.play("beep", p, 0.5)
+		"bullseye":
+			burst(p, 12, Vector2(80, 240), Vector2(0.3, 0.6), Vector2(3, 6), Color(2.2, 1.8, 0.6), "star", 0.0, true)
+			ring(p, 40.0, Color(2.0, 1.6, 0.6), 0.35, 4.0)
+			pop(p + Vector2(0, -48), "%d!" % int(a.get("n", 1)), Color("ffd43b"), 26)
+		"remote":
+			var c: Color = a.get("c", Color.RED)
+			ring(p, 50.0, Color(c.r * 1.8, c.g * 1.8, c.b * 1.8), 0.35, 3.0)
+			ring(p, 90.0, Color(c.r, c.g, c.b, 0.6), 0.5, 2.0)
+			Sfx.play("remote", p, 0.6)
+		"piston":
+			if a.get("out", true):
+				burst(p, 5, Vector2(30, 90), Vector2(0.25, 0.45), Vector2(5, 9), Color(1, 1, 1, 0.45), "soft", -0.1)
+			Sfx.play("piston", p, 0.55 if a.get("out", true) else 0.3)
+		"pow":
+			pop(p + Vector2(0, -30), "POW!", Color("ff4757"), 34)
+			burst(p, 14, Vector2(100, 300), Vector2(0.2, 0.45), Vector2(3, 6), Color(2.2, 1.8, 0.6), "star", 0.0, true)
+			add_shake(4.0)
+			Sfx.play("punch", p, 0.9)
+		"decouple":
+			burst(p, 10, Vector2(60, 200), Vector2(0.2, 0.4), Vector2(2, 4), Color(2.0, 1.4, 0.6), "dot", 0.5, true)
+			if int(a.get("n", 0)) > 0:
+				pop(p + Vector2(0, -34), "CLUNK!", Color("ff9f43"), 24)
+			Sfx.play("clunk", p, 0.8)
+		"gulp":
+			burst(p, 8, Vector2(30, 110), Vector2(0.25, 0.45), Vector2(5, 10), Color(1, 1, 1, 0.5), "soft", -0.1)
+			Sfx.play("gulp", p, 0.8)
+		"dispense":
+			ring(p, 30.0, Color(0.6, 1.6, 2.2), 0.3, 3.0)
+			Sfx.play("plop", p, 0.7)
+		"empty":
+			pop(p + Vector2(0, -50), "Drop a toy in!", Color("0abde3"), 20)
+			Sfx.play("nope", p, 0.5)
+		"cc_boom":
+			var dir: Vector2 = a.get("dir", Vector2.RIGHT)
+			cone(p, dir, 0.5, 18, Vector2(60, 260), Vector2(0.4, 0.9), Vector2(10, 20), Color(0.95, 0.95, 0.95, 0.65), "soft", -0.1)
+			cone(p, dir, 0.6, 26, Vector2(150, 450), Vector2(0.6, 1.2), Vector2(3, 6), Color(2.2, 1.6, 0.6), "star", 0.4, true)
+			for i in 20:
+				var ang := dir.angle() + randf_range(-0.7, 0.7)
+				_p(p, Vector2.from_angle(ang) * randf_range(200, 520), randf_range(0.8, 1.5), randf_range(3, 5), Catalog.PAINT[randi() % 8], "confetti", 0.35, false, 1.6)
+			pop(p + Vector2(0, -40), "BOOM!", Color("ffd43b"), 40)
+			light(p, Color(1.0, 0.8, 0.5), 1.6, 1.6, 0.2)
+			add_shake(8.0)
+			Sfx.play("cc_boom", p, 1.0)
+		"warp":
+			var from: Vector2 = a.get("a", p)
+			for q in [from, p]:
+				burst(q, 14, Vector2(60, 220), Vector2(0.3, 0.55), Vector2(3, 5), Color(1.4, 1.2, 2.2), "star", 0.0, true, 0.15)
+			ring(p, 50.0, Color(2.2, 1.4, 0.5), 0.35, 4.0)
+			Sfx.play("warp", p, 0.6, 1.3)
+		"grow", "shrink":
+			var up := k == "grow"
+			burst(p, 16, Vector2(60, 200), Vector2(0.35, 0.7), Vector2(3, 6), Color(0.7, 2.2, 1.2) if up else Color(2.2, 0.8, 1.6), "star", 0.0, true)
+			ring(p, 70.0 if up else 30.0, Color(0.8, 2.0, 1.4) if up else Color(2.0, 0.9, 1.6), 0.4, 4.0)
+			Sfx.play(k, p, 0.8)
+		"swirl":
+			var rad := float(a.get("r", 300.0))
+			for i in 3:
+				var ang := randf() * TAU
+				var at := p + Vector2.from_angle(ang) * rad * randf_range(0.5, 0.95)
+				var v := (p - at) * 1.4 + (p - at).orthogonal() * 0.9
+				_p(at, v, 0.7, randf_range(3, 5), Color(1.2, 0.8, 2.2, 0.8), "soft", 0.0, true, 0.3)
 
 
 func _special(k: String, p: Vector2, r: float) -> void:
@@ -810,6 +974,7 @@ func _process(dt: float) -> void:
 			weather.erase(k)
 	_weather(dt)
 	_trails(dt)
+	_living(dt)
 	for i in range(_head, _tail):
 		if _dead[i] != 0:
 			continue
@@ -878,6 +1043,64 @@ func _weather(dt: float) -> void:
 		var d := float(weather.get("wind_dir", 1.0))
 		for i in _weather_count("wind", dt):
 			_p(Vector2(v.position.x if d > 0 else v.end.x, randf_range(v.position.y, v.end.y)), Vector2(d * randf_range(700, 1100), 0), 2.0, 26.0, Color(1, 1, 1, 0.35), "streak", 0.0, false, 0.0)
+
+
+# ------------------------------------------------- 🌿 living worlds
+const AMBIENT_MAX := 1500      # busier than this (a big battle): no little extras
+const FIREFLY_WORLDS := ["meadow", "dino", "lagoon", "candy", "battle", "clouds"]
+var _air_t := 0.0
+var _amb_t := 0.0
+
+
+## The worlds' little life: plants leaning in the wind and fans (Decor.blow,
+## a few times a second), and a few drifting extras in view (fireflies at
+## night, butterflies on a sunny meadow, embers over lava, snow sparkle).
+## Never more than a handful at once, and none at all when it's busy.
+func _living(dt: float) -> void:
+	if not (world is World):
+		return
+	var w := world as World
+	_air_t -= dt
+	if _air_t <= 0.0:
+		_air_t = 0.2
+		var gust := float(weather.get("wind_dir", 1.0)) * 0.2 if weather.has("wind") else 0.0
+		var fans: Array = []
+		if w.toys().size() < 300:
+			for t: Toy in w.toys():
+				if t.id == "fan" and t.is_on():
+					fans.append(t)
+		Decor.blow(w, gust, fans)
+	_amb_t -= dt
+	if _amb_t > 0.0 or _n > AMBIENT_MAX or w.fighters().size() > 60:
+		return
+	_amb_t = 0.25
+	var id := w.world_id
+	var v := view_rect
+	var nk: float = w.backdrop.night_k if w.backdrop else (1.0 if w.night else 0.0)
+	if nk > 0.5 and id in FIREFLY_WORLDS:
+		for i in 2:
+			var x := randf_range(v.position.x, v.end.x)
+			var gy := SetPiece.land_y(w, x, v.position.y)
+			if gy < v.end.y + 100.0:
+				var c := Color(1.6, 1.9, 0.6, 0.9)
+				_p(Vector2(x, gy - randf_range(20.0, 170.0)), Vector2(randf_range(-25, 25), randf_range(-18, 8)), randf_range(2.5, 4.0), randf_range(2.0, 3.2), c, "dot", -0.004, true, 0.2)
+	elif id == "meadow" and nk < 0.5 and randf() < 0.5:
+		var x := randf_range(v.position.x, v.end.x)
+		var gy := SetPiece.land_y(w, x, v.position.y)
+		_p(Vector2(x, gy - randf_range(30.0, 140.0)), Vector2(randf_range(-45, 45), randf_range(-30, 10)), randf_range(2.5, 3.5), randf_range(4.0, 6.0), Catalog.PAINT[randi() % 8], "confetti", -0.02, false, 0.3)
+	if id == "volcano":
+		for i in 3:
+			for k in w.water.size():
+				if k < w.liquid_kinds.size() and w.liquid_kinds[k] == "lava":
+					var r: Rect2 = w.water[k]
+					if r.intersects(v) and randf() < 0.6:
+						_p(Vector2(randf_range(r.position.x, r.end.x), r.position.y + 4.0), Vector2(randf_range(-25, 25), randf_range(-140, -60)), randf_range(1.2, 2.2), randf_range(1.5, 3.0), Color(2.4, 1.0, 0.25), "spark", -0.05, true, 0.3)
+	elif id == "frosty" and nk < 0.5:
+		for i in 2:
+			var x := randf_range(v.position.x, v.end.x)
+			var gy := SetPiece.land_y(w, x, v.position.y)
+			if gy < v.end.y:
+				_p(Vector2(x, gy - randf_range(0.0, 6.0)), Vector2.ZERO, randf_range(0.4, 0.8), randf_range(2.0, 3.0), Color(1.8, 1.9, 2.2), "star", 0.0, true, 0.0)
 
 
 func _trails(dt: float) -> void:

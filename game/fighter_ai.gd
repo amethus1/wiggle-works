@@ -10,7 +10,7 @@ class_name FighterAI
 static func think(f: Fighter) -> void:
 	# medics look after hurt teammates first
 	if f.def.get("heals", false):
-		var hurt_ally = nearest(f, func(o): return o != f and o is Fighter and o.alive() and o.team == f.team and o.hp < o.max_hp * 0.75, 700.0)
+		var hurt_ally = nearest(f, func(o): return o != f and o is Fighter and o.alive() and o.team == f.team and (o.hp < o.max_hp * 0.75 or o.tricks and not o.popped.is_empty()), 700.0)   # (🧩 or missing a limb)
 		if hurt_ally:
 			f.set_meta("heal_target", hurt_ally)
 		else:
@@ -54,7 +54,9 @@ static func nearest(f: Fighter, pred: Callable, max_d: float):
 ## A pterodactyl grabs `o` in its claws and flies off up into the sky with it,
 ## then lets go: a long (soft) way down, and they get back up.
 static func snatch(f: Fighter, o: Fighter) -> void:
-	o.ragdoll(Vector2(0, -120), true)
+	# (awake, it dangles from the claws kicking, still holding its weapon: see FighterRig)
+	if not (FighterRig.scramble_ok(o) and o.activate("dangle")):
+		o.ragdoll(Vector2(0, -120), true)
 	if o.state == "stand":
 		return
 	f.carrying = o
@@ -128,7 +130,10 @@ static func attack(f: Fighter, tc: Vector2, wt: String) -> void:
 	var wd := f._wdef()
 	match wt:
 		"melee", "beast":
-			f.cool = f._rate()
+			if f.beast and BeastAI.attacking(f):
+				f.cool = f._rate()   # (an elephant grabbed them with its trunk instead)
+				return
+			f.cool = f._rate()   # (a stegosaurus has turned its back to whip its tail: BeastAI)
 			f.swing = f._swing_time()
 			f.swing_hit = false
 			if f.beast and String(f.def.get("voice", "")) != "" and randf() < 0.4:
@@ -183,6 +188,21 @@ static func _muzzle(f: Fighter) -> Vector2:
 	return hand + Vector2.from_angle(f.aim) * len
 
 
+## The one a T-Rex chomps (BeastAI.chomp): the nearest it can, in reach in front.
+static func _chomp_pick(f: Fighter, c: Vector2, reach: float, body_x: float):
+	var best = null
+	var bd := INF
+	for o in f.world.fighters():
+		if not f.enemy_of(o) or not BeastAI.can_chomp(f, o):
+			continue
+		var d: Vector2 = o.center() - c
+		if (signf(d.x) == f.facing or absf(d.x) < o.radius()) and absf(d.x) < reach + body_x + o.radius() * 0.8 \
+				and absf(d.y) < reach * 0.7 + o.radius() and d.length() < bd:
+			bd = d.length()
+			best = o
+	return best
+
+
 static func melee_hit(f: Fighter, wd: Dictionary) -> void:
 	if f.state != "stand" or f.puppet:
 		return
@@ -196,6 +216,8 @@ static func melee_hit(f: Fighter, wd: Dictionary) -> void:
 	var hit_any := false
 	var hit_ko := false
 	var hit_player := false
+	# 🦖 a T-Rex gets the nearest one in its jaws (BeastAI.chomp): the same bite, no knock
+	var jaws = _chomp_pick(f, c, reach, body_x) if f.beast and f.type == "trex" else null
 	for o in f.world.fighters():
 		if not f.enemy_of(o) and not (f.team == "wild" and o.team == "wild" and o != f and o.type != f.type):
 			continue
@@ -211,14 +233,20 @@ static func melee_hit(f: Fighter, wd: Dictionary) -> void:
 			in_front = true
 		if area and in_front:
 			var knock_dir := Vector2(signf(d.x) if d.x != 0.0 else f.facing, -0.55).normalized()
-			o.hurt(float(wd.get("dmg", 10.0)), knock_dir * float(wd.get("knock", 300.0)), f)
+			var kn := knock_dir * float(wd.get("knock", 300.0)) if o != jaws else Vector2.ZERO
+			if f.beast or o == jaws:
+				o.hurt(float(wd.get("dmg", 10.0)), kn, f)
+			else:
+				o.hurt_at(FighterTricks.blow_spot(f, o), float(wd.get("dmg", 10.0)), kn, f)   # (on the head, an arm, a leg: FighterTricks)
 			hit_any = true
 			if not o.alive():
 				hit_ko = true
 			if o.player_id >= 0:
 				hit_player = true
-	# hit toys and Wigglies too
-	for t2 in f.world.all_things():
+	if jaws != null and is_instance_valid(jaws) and f.state == "stand":
+		BeastAI.chomp(f, jaws)
+	# hit toys and Wigglies too (a stegosaurus's tail bats them as it sweeps round: BeastAI)
+	for t2 in ([] if kind == "tail" else f.world.all_things()):
 		if t2 is Toy and not t2.extra.has("held_by") and not t2.freeze and t2.global_position.distance_to(front) < reach * 0.8:
 			t2.linear_velocity += Vector2(f.facing, -0.4).normalized() * float(wd.get("knock", 300.0)) * clampf(2.0 / t2.mass, 0.1, 1.5)
 			if t2.def.has("breaks"):
@@ -239,12 +267,18 @@ static func melee_hit(f: Fighter, wd: Dictionary) -> void:
 
 static func player(f: Fighter, dt: float) -> void:
 	f.move = f.move_input
-	f.aim = (f.aim_point - (f.center() + Vector2(0, -20.0 * f.size))).angle()
+	if f.has_meta("aim_rel"):
+		# 🎮 a gamepad's right stick aims from the fighter (so it stays aimed as it moves)
+		var rel: Vector2 = f.get_meta("aim_rel")
+		f.aim_point = PlayAim.eye(f) + rel
+	f.aim = (f.aim_point - PlayAim.eye(f)).angle()
 	if absf(f.aim_point.x - f.center().x) > 6.0:
 		f.facing = signf(f.aim_point.x - f.center().x)
 	if f.want_attack and f.cool <= 0.0:
 		var wt := f._wtype()
-		if wt == "bow" or wt == "throw":
-			f.aim = aim_at(f, f.aim_point, wt)
+		if PlayAim.lobbed(wt):
+			# 🏹 💣 lobbed to land where you aim, with the world's real gravity
+			# (🌙 Moon, 🙃 Upside Down): the dotted arc shows this path (AimOverlay)
+			f.aim = PlayAim.lob_angle(f, f.aim_point, wt)
 		attack(f, f.aim_point, wt)
 	f.mood = "angry" if f.want_attack else "calm"

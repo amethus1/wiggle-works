@@ -33,6 +33,14 @@ const GAP_MS := {
 	"boom": 80, "mega_boom": 140, "firework_burst": 60, "nuke": 400,
 	# a tank flattening a fence, a forest catching fire, axes on a tower, a pond full of zaps
 	"wood_crunch": 60, "crackle": 120, "chop": 45, "zap_buzz": 90, "plat_crash": 90, "ice_crunch": 60,
+	# the 🪄 wand's swirl sends a little event every tenth of a second: one swirl sound at a time
+	"wand": 380, "snip": 40,
+	# 🎛️ a row of sensors, a dispenser making lots, pistons pumping
+	"beep": 70, "plop": 50, "piston": 50, "gulp": 60,
+	# 🎪 world toys: a tar pit full of things, a speed trap with lots going past
+	"gloop": 150, "radar": 90, "piano": 20,
+	# 🏆 mini-games: a bowling lane full of pins, a crowd cheering more than once
+	"pin_clatter": 120, "cheer": 250, "buzzer": 250, "swish": 60,
 }
 const LOUDER := 1.5          # ...but one this many times louder than the last still plays
 const QUIET := 0.02          # quieter than this (far away): not worth a voice
@@ -44,7 +52,7 @@ const P_HIGH := 2            # booms, knock-outs, animal calls, alarms
 const P_TOP := 3             # never cut off by anything less: nuke, jingles, roar, UI
 const PRIORITY := {
 	"thud": P_LOW, "clink": P_LOW, "boing": P_LOW, "tink": P_LOW, "squish": P_LOW, "metal_hit": P_LOW,
-	"hop": P_LOW, "grab": P_LOW, "paint": P_LOW, "bubble": P_LOW, "swing": P_LOW,
+	"hop": P_LOW, "grab": P_LOW, "paint": P_LOW, "bubble": P_LOW, "swing": P_LOW, "wand": P_LOW,
 	"crackle": P_LOW, "land_puff": P_LOW,
 	"boom": P_HIGH, "mega_boom": P_HIGH, "ko": P_HIGH, "crumble": P_HIGH, "charge": P_HIGH,
 	"alarm": P_HIGH, "plane": P_HIGH, "whistle": P_HIGH, "growl": P_HIGH, "screech": P_HIGH,
@@ -52,7 +60,10 @@ const PRIORITY := {
 	"firework_burst": P_HIGH, "party": P_HIGH, "magic": P_HIGH, "rumble": P_HIGH, "wind": P_HIGH,
 	"rain": P_HIGH, "spawn": P_HIGH, "split": P_HIGH, "merge": P_HIGH, "yay": P_HIGH,
 	"eject": P_HIGH, "ice_crunch": P_HIGH, "plat_crash": P_HIGH, "swoop": P_HIGH, "grumble": P_HIGH,
-	"thwack": P_HIGH,
+	"thwack": P_HIGH, "cc_boom": P_HIGH, "beep": P_LOW, "plop": P_LOW, "piston": P_LOW,
+	"geyser": P_HIGH, "drawbridge": P_HIGH, "jack_pop": P_HIGH, "egg_crack": P_HIGH,
+	"gloop": P_LOW, "crank": P_LOW,
+	"cheer": P_HIGH, "buzzer": P_HIGH, "swish": P_LOW,    # (🏆 pin_clatter is P_NORMAL)
 	"nuke": P_TOP, "victory": P_TOP, "defeat": P_TOP, "roar": P_TOP, "sticker": P_TOP,
 	"battle_start": P_TOP, "click": P_TOP, "ding": P_TOP, "undo": P_TOP, "nope": P_TOP,
 }
@@ -64,10 +75,20 @@ const FALLBACK := {
 	"crackle": ["flame", 1.0], "chop": ["thud", 1.0], "land_puff": ["boing", 1.3],
 	"laser_ping": ["clang", 1.5], "ice_crunch": ["glass", 0.8], "plat_crash": ["crumble", 1.0],
 	"zap_buzz": ["zap", 1.0], "swoop": ["screech", 1.0], "grumble": ["trumpet", 0.8], "thwack": ["punch", 0.8],
-	"defeat": ["dizzy", 1.0],
+	"defeat": ["dizzy", 1.0], "snip": ["snap", 1.8], "wand": ["whoosh", 1.2], "wand_blast": ["whoosh", 0.8],
+	# 🎪 world toys
+	"piano": ["ding", 0.5], "crank": ["tick", 1.0], "jack_pop": ["boing_big", 1.0], "geyser": ["splash", 0.7],
+	"drawbridge": ["rumble", 1.3], "catapult": ["thud", 0.8], "crane": ["piston", 0.7], "press": ["thud", 0.7],
+	"egg_crack": ["snap", 1.4], "cheep": ["wee", 1.6], "gumball": ["clunk", 1.2], "gloop": ["squish", 0.6],
+	"radar": ["beep", 1.2],
+	# 🏆 mini-games
+	"cheer": ["yay", 1.0], "buzzer": ["honk", 0.6], "swish": ["whoosh", 1.6], "pin_clatter": ["crumble", 1.3],
+	# 🧩 limb tricks
+	"rubber": ["squish", 0.6],
 }
 # the UI and musical jingles keep their pitch (no random wobble: they'd sound out of tune)
-const NO_JITTER := ["click", "tick", "ding", "sticker", "victory", "defeat", "battle_start", "charge", "undo", "nope"]
+const NO_JITTER := ["click", "tick", "ding", "sticker", "victory", "defeat", "battle_start", "charge", "undo", "nope",
+	"piano", "radar", "crank"]   # (🎪 the floor piano plays in tune)
 const JITTER := 0.07         # everything else: up to 7% higher or lower each time
 
 const PAN_MAX := 0.6         # how far to the side a sound goes (1 would be one speaker only)

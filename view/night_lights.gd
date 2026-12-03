@@ -20,7 +20,11 @@ var _frame := 0
 func _process(_d: float) -> void:
 	if world == null:
 		return
-	if not world.night:
+	# (they fade in and out with the night: Backdrop.night_k)
+	var nk := 1.0 if world.night else 0.0
+	if world.backdrop != null and is_instance_valid(world.backdrop) and world.backdrop.is_inside_tree():
+		nk = smoothstep(0.0, 1.0, world.backdrop.night_k)
+	if not world.night and nk <= 0.0:
 		if not _lights.is_empty() and _lights[0].visible:
 			for l in _lights:
 				l.visible = false
@@ -76,7 +80,7 @@ func _process(_d: float) -> void:
 			l.visible = true
 			l.position = e[0]
 			l.color = e[1]
-			l.energy = e[2]
+			l.energy = float(e[2]) * nk
 			l.texture_scale = e[3]
 		else:
 			l.visible = false

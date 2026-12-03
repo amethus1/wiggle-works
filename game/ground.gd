@@ -39,6 +39,10 @@ func setup(points: PackedVector2Array, st: Dictionary, s := 1) -> void:
 		var shape := ConvexPolygonShape2D.new()
 		shape.points = hull
 		cs.shape = shape
+		if st.get("oneway", false):
+			# ⬆️ a one-way ledge: things coming up from below go through, and land on top
+			cs.one_way_collision = true
+			cs.one_way_collision_margin = 8.0
 		add_child(cs)
 	z_index = -2
 
@@ -252,6 +256,8 @@ func _pattern(top: float, bottom: float) -> void:
 			while y2 < bottom:
 				draw_line(Vector2(minx, y2), Vector2(maxx, y2), col, 1.5)
 				y2 += 80.0
+		"candy", "shine", "arrows":
+			_brush_pattern(kind, col, minx, maxx, top, bottom)
 		"stripes":
 			for i in count / 2:
 				var p := Vector2(rng.randf_range(minx, maxx), rng.randf_range(top + 20, bottom))
@@ -262,3 +268,33 @@ func _pattern(top: float, bottom: float) -> void:
 				var p := Vector2(rng.randf_range(minx, maxx), rng.randf_range(top + 18, bottom))
 				if Geometry2D.is_point_in_polygon(p, poly):
 					draw_circle(p, rng.randf_range(2.0, 5.5), col)
+
+
+## The Platform tool's special brushes (WorldTerrain.BRUSHES): 🍬 candy-cane
+## stripes, 🧊 shiny streaks on ice, and ⬆️ arrows on a one-way ledge.
+func _brush_pattern(kind: String, col: Color, minx: float, maxx: float, top: float, bottom: float) -> void:
+	var h := bottom - top
+	match kind:
+		"candy":
+			var x := minx - h
+			while x < maxx:
+				for seg in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([Vector2(x, bottom), Vector2(x + h, top)]), poly):
+					draw_polyline(seg, col, 7.0, true)
+				x += 26.0
+		"shine":
+			var rng := RandomNumberGenerator.new()
+			rng.seed = seed_i * 31 + 5
+			for i in clampi(int((maxx - minx) / 40.0), 1, 60):
+				var p := Vector2(rng.randf_range(minx, maxx), rng.randf_range(top + 4.0, maxf(top + 5.0, bottom - 6.0)))
+				var l := rng.randf_range(8.0, 22.0)
+				for seg in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([p, p + Vector2(l, -l * 0.6)]), poly):
+					draw_polyline(seg, col, 2.5, true)
+				if rng.randf() < 0.4 and Geometry2D.is_point_in_polygon(p + Vector2(4, 6), poly):
+					draw_circle(p + Vector2(4, 6), 1.8, col)
+		"arrows":
+			var s := clampf(h * 0.32, 3.0, 9.0)
+			var y := top + h * 0.5 + s * 0.5
+			var x := minx + 22.0
+			while x < maxx - 10.0:
+				draw_polyline(PackedVector2Array([Vector2(x - s, y), Vector2(x, y - s), Vector2(x + s, y)]), col, 2.5, true)
+				x += 34.0

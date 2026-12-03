@@ -272,6 +272,9 @@ func _big_wigglies() -> void:
 	var bowled: bool = await wait_for(func(): return pin.state != "stand", 2.0)
 	check(bowled, "a big fast Wiggly bowls a soldier over")
 	check(pin.hp > pin.max_hp * 0.85, "without really hurting them (%.0f/%.0f)" % [pin.hp, pin.max_hp])
+	# (the big Wiggly sometimes rolls on into the next soldier: clear it away)
+	await fresh()
+	w.battle_on = false
 	var still := dummy("soldier", 400)
 	var small := w.spawn_wiggly("bloop", Vector2(250, 220), 0.8)
 	await frames(30)
@@ -984,8 +987,10 @@ func _juice() -> void:
 	var lit: int = nl.get_children().filter(func(l): return l is PointLight2D and l.visible).size()
 	check(lit >= 4, "at night, lava, a Zappy, a laser sword and a fighter on fire light up the dark (%d lights)" % lit)
 	w.set_night(false)
+	# (they fade out with the night, Backdrop.NIGHT_FADE)
+	await wait_real_for(func() -> bool: return w.backdrop == null or w.backdrop.night_k <= 0.0, 2.0)
 	for i in 4:
 		await get_tree().process_frame
 	lit = nl.get_children().filter(func(l): return l is PointLight2D and l.visible).size()
-	check(lit == 0, "and by day they're off")
+	check(lit == 0, "and by day they're off (once night has faded)")
 

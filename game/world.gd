@@ -7,14 +7,19 @@ extends Node2D
 ## All the state lives here. Some of the work is in helpers next door that
 ## take the world: WorldTerrain (platforms and pools), WorldLinks (links and
 ## power), WorldPowers (Wiggly powers), WorldMagic (spells), WorldCommands
-## (commands and grabbing) and WorldSave (saving, loading and undo).
+## (commands and grabbing), WorldSave (saving, loading and undo) and
+## WorldBattle (⚔️ fights: ⏮ Rematch, the KO feed and the 🏆 winner card).
 
 signal fx(name: String, args: Dictionary)   # every visual/sound event (the host forwards these)
 ## rebuilt: the playground was loaded, undone or cleared (old effects go too);
 ## false when only a setting changed (pause, speed, night, gravity, fighting).
 signal world_changed(rebuilt: bool)
+## ⚔️ What fights do, for the 🏆 card and the 📋 Play Checklist (WorldBattle):
+## start, ko, boom, win, rematch, idea. Only where the world is run (not a friend's copy).
+signal battle_event(kind: String, info: Dictionary)
 
 const UNDO_MAX := 15
+const NIGHT_TINT := Color(0.36, 0.4, 0.62)
 const MAX_TOYS := 420
 const MAX_WIGGLIES := 40
 const MAX_FIGHTERS := 120
@@ -47,6 +52,8 @@ var pin_parent: Node2D
 var backdrop: Backdrop
 var decor: Node2D
 var night_tint: CanvasModulate
+var setpieces: Setpieces = null        # 🎪 the world's own moving toys: piano, ski lift, drawbridge... (Setpieces)
+var world_toys: bool = Settings.world_toys   # 🎪 World toys on (Worlds.set_world_toys; a friend's copy follows the host)
 
 var water: Array = []        # Rect2 areas (top edge = surface)
 var water_shapes: Array = [] # [{poly, top, x0, x1}] water cut to the shape of the ground
@@ -60,6 +67,7 @@ var next_uid := 1
 var things := {}
 var links: Array = []
 var grabs := {}              # player id -> grab dict
+var wands := {}              # player id -> the 🪄 Magic Wand they're holding down (see WorldTools)
 var magic := {}              # magic id -> seconds left
 var wind_dir := 1.0
 var booms := 0
@@ -83,6 +91,16 @@ const QUIET_CHARGE := 15.0
 var quiet_t := 0.0
 var brave := false
 var teams_up := 0              # teams (not wild beasts) with someone still standing (see Combat.battle_check)
+# ⚔️ the fight going on, or just won (WorldBattle)
+var fight_on := false          # a fight is going on
+var fight_t := 0.0             # ...for this many seconds
+var fight := {}                # its numbers: knock-outs, booms, who's best (WorldBattle.start)
+var rematch := {}              # ⏮ the playground as it was when the fight started (WorldBattle.take_snapshot)
+var rematch_mark = null        # the undo step the fight came after (WorldBattle.rematch)
+var rematch_ready := false     # a friend's copy: the host has a ⏮ Rematch (from snapshots)
+var ko_by := {}                # the boom going off right now: a knock-out is its (WorldBattle.boom_begin)
+var boom_n := 0
+var clear_frame := -1          # the physics step the playground was last emptied in
 var fires: Array = []          # burning ground: {p, r, t}
 var liquid_kinds: Array = []   # kind of each water rect: water | lava | acid
 var liquid_groups: Array = []  # which placed tub each liquid belongs to (0 = part of the world)
@@ -90,6 +108,7 @@ var platforms: Array = []      # {poly, style, group, node}
 var next_group := 1
 var fighter_layer: Node2D
 var ko_stars: Node2D            # the knocked-out fighters' spinning stars (FighterArt.KoStars)
+var charm: FighterCharm.Spotter  # 😊 what fighters' eyes, cheers and shivers share, once a frame (FighterCharm)
 var _battle_t := 0.0
 var _strikes: Array = []       # bombs and shells still to drop: {t, p, kind}
 var _impacts: Array = []       # collisions waiting to be handled (see queue_impact)
@@ -149,7 +168,11 @@ func _ready() -> void:
 	var glow := NightLights.new()   # (lava, fires, glowing Wigglies and laser swords light up the night)
 	glow.name = "NightLights"
 	glow.world = self
-	for n in [decor, terrain, bodies, pin_parent, link_view, fighter_layer, ko_stars, wiggly_layer, water_view, glow]:
+	charm = FighterCharm.Spotter.new()
+	charm.name = "Charm"
+	charm.world = self
+	fx.connect(charm.on_fx)          # (booms to look at, a win to cheer: a friend's come through Game._on_fx)
+	for n in [decor, terrain, bodies, pin_parent, link_view, fighter_layer, ko_stars, wiggly_layer, water_view, glow, charm]:
 		add_child(n)
 	fighter_layer.child_entered_tree.connect(func(_n: Node) -> void: _fighters_ok = false)
 	fighter_layer.child_exiting_tree.connect(func(_n: Node) -> void: _fighters_ok = false)
@@ -157,6 +180,7 @@ func _ready() -> void:
 
 # ------------------------------------------------------------------ worlds
 func load_world(id: String, with_starters := true) -> void:
+	WorldBattle.forget(self)
 	_clear_all()
 	world_id = id
 	for c in terrain.get_children():
@@ -213,6 +237,8 @@ func add_platform(poly: PackedVector2Array, style: String, group := 0) -> Ground
 ## once they've taken enough (see Combat.blast).
 func damage_platforms(p: Vector2, rad: float, dmg: float) -> void:
 	WorldTerrain.damage_platforms(self, p, rad, dmg)
+	if setpieces:
+		Setpieces.blast(self, p, rad, dmg)   # (🎪 battlements, the obsidian bridge, apple trees)
 
 
 static func rect_poly(r: Rect2) -> PackedVector2Array:
@@ -255,7 +281,9 @@ func gravity_vec() -> Vector2:
 
 func set_night(on: bool) -> void:
 	night = on
-	night_tint.color = Color(0.36, 0.4, 0.62) if on else Color.WHITE
+	if backdrop == null or not backdrop.is_inside_tree():
+		night_tint.color = NIGHT_TINT if on else Color.WHITE
+	# (otherwise the Backdrop fades the tint over ~0.6 s: see Backdrop.night_k)
 	for t in all_things():
 		if t is Toy:
 			ToyLogic.update_light(self, t)
@@ -643,6 +671,7 @@ func _clear_all() -> void:
 	links.clear()
 	grabs.clear()
 	magic.clear()
+	WorldBattle.cleared(self)
 
 
 func clear_toys() -> void:
@@ -731,7 +760,12 @@ func _holder_or(t: Toy):
 # WorldCommands)
 ## Everything a player can do. pid 0 = the local/host player.
 func apply_command(pid: int, c: Dictionary) -> void:
+	if Challenges.command(self, pid, c):   # (🧩 a challenge: only the tray's parts, hands off the puzzle's own 🔒)
+		return
+	if WorldBattle.command(self, pid, c):   # (⏮ Rematch, ⚡ Play Ideas)
+		return
 	WorldCommands.apply(self, pid, c)
+	WorldBattle.after_command(self, pid, c)   # (⚔️ a fight starting: its ⏮ Rematch picture)
 
 
 func grab_end(pid: int) -> void:
@@ -795,6 +829,8 @@ func _handle_impacts() -> void:
 		if not is_instance_valid(a):
 			continue
 		var other = e[2] if is_instance_valid(e[2]) else null
+		if other is Toy and ToyKit.FEELS.has(other.id):
+			ToyKit.felt(self, other, a, float(e[3]))   # (a 🎯 Bullseye hit: it can't feel it itself when nailed up)
 		if other is FighterPart and other.fighter and other.fighter.is_resting():
 			_bump_resting(e[0], a, other.fighter, float(e[3]))
 		match String(e[0]):
@@ -910,6 +946,7 @@ func _physics_process(dt: float) -> void:
 	WorldPowers.wigglies_vs_fighters(self)
 	if profiling:
 		_lap("wigglies_vs_fighters")
+	WorldTerrain.before_fighters(self)   # (fighters on 🧊 ice: see step_materials)
 	for f in fighters():
 		f.physics_step(dt)
 	if profiling:
@@ -923,6 +960,9 @@ func _physics_process(dt: float) -> void:
 	if _battle_t <= 0.0:
 		_battle_t = 0.5
 		Combat.battle_check(self)
+		WorldBattle.check(self)   # (⚔️ a fight starting or ending: the 🏆 card)
+	if fight_on:
+		fight_t += dt
 	if battle_on and last_winner == "" and not paused and teams_up >= 2:
 		quiet_t += dt
 		if quiet_t > QUIET_CHARGE and not brave:
@@ -932,6 +972,7 @@ func _physics_process(dt: float) -> void:
 		quiet_t = 0.0
 		brave = false
 	WorldCommands.drive_grabs(self, dt)
+	WorldTools.step(self, dt)   # (🪄 wands, and fighters on 🧊 ice)
 	if profiling:
 		_lap("battle_check")
 	WorldLinks.step(self, dt)
@@ -983,8 +1024,10 @@ func flame(shooter, from: Vector2, ang: float, rng: float, dmg: float) -> void:
 	Combat.flame(self, shooter, from, ang, rng, dmg)
 
 
-func on_fighter_ko(_f: Fighter) -> void:
+## `from`: the fighter who knocked `f` out, if one did (the KO feed: WorldBattle).
+func on_fighter_ko(f: Fighter, from = null) -> void:
 	_battle_t = 0.0
+	WorldBattle.on_ko(self, f, from)
 
 
 ## Grows or shrinks a fighter: a new body of the new size takes its place
@@ -1007,6 +1050,7 @@ func resize_fighter(f: Fighter, s: float) -> void:
 	nf.helmet = f.helmet
 	nf.body_armor = f.body_armor
 	nf.shield = f.shield
+	FighterCharm.copy(f, nf)   # (🎩 its hat, scarf or cape)
 	nf.kos = f.kos
 	nf.player_id = f.player_id
 	nf.wet = f.wet

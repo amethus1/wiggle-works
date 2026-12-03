@@ -79,8 +79,23 @@ static func _platform_rects(id: String) -> Array:
 	return [[Rect2(-w * 0.5, -h * 0.5, w, h), String(d.style)]]
 
 
-static func _draw_fighter(ci: CanvasItem, type: String, at: Vector2, k: float, alpha := 1.0) -> void:
+## A standing fighter of `type` with its middle at `at`, `k` times its usual
+## size. `team` ("" = its usual), `paint` and `facing`: as it'll be (a ghost,
+## or a fighter in a 📦 build).
+static func _draw_fighter(ci: CanvasItem, type: String, at: Vector2, k: float, alpha := 1.0, team := "", paint := Color(0, 0, 0, 0), facing := 1.0) -> void:
 	var f := _fighter(type)
+	var was := [f.team, f.paint, f.facing]
+	if team != "":
+		f.team = team
+	f.paint = paint
+	f.facing = facing
+	_draw_fighter_now(ci, f, at, k, alpha)
+	f.team = was[0]
+	f.paint = was[1]
+	f.facing = was[2]
+
+
+static func _draw_fighter_now(ci: CanvasItem, f: Fighter, at: Vector2, k: float, _alpha := 1.0) -> void:
 	FighterArt.canvas = ci
 	FighterArt.outer = Transform2D(0.0, Vector2(k, k), 0.0, at)
 	ci.draw_set_transform_matrix(FighterArt.outer)
@@ -151,7 +166,9 @@ static func draw_thumb(ci: CanvasItem, id: String, r: Rect2) -> void:
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-static func draw_ghost(ci: CanvasItem, id: String, at: Vector2) -> void:
+## The ghost of `id` under the mouse (a fighter in the colours of `team`).
+## (Whole builds have a true-size ghost of their own: BuildGhost.)
+static func draw_ghost(ci: CanvasItem, id: String, at: Vector2, team := "") -> void:
 	if id.begins_with("w:"):
 		Art.draw_wiggly_icon(ci, id.substr(2), at, Wiggly.BASE_R)
 		return
@@ -159,7 +176,7 @@ static func draw_ghost(ci: CanvasItem, id: String, at: Vector2) -> void:
 		_build_icon(ci, id.substr(6), at, 60.0)
 		return
 	if id.begins_with("f:"):
-		_draw_fighter(ci, id.substr(2), at, 1.0)
+		_draw_fighter(ci, id.substr(2), at, 1.0, 1.0, team)
 		return
 	if id.begins_with("plat:"):
 		_draw_platform(ci, id.substr(5), at, 1.0)
@@ -205,6 +222,33 @@ static func _build_icon(ci: CanvasItem, id: String, c: Vector2, s: float) -> voi
 			ci.draw_rect(Rect2(c + Vector2(-s * 0.3, s * 0.5), Vector2(s * 0.6, s * 0.14)), Color("2ed573"))
 			ci.draw_line(c + Vector2(0, s * 0.05), c + Vector2(0, s * 0.35), Color("1e1b2e"), maxf(2.0, s * 0.06), true)
 			ci.draw_circle(c + Vector2(0, -s * 0.02), s * 0.08, Color("f6d7b0"))
+		"punch_trap":
+			# 🎛️ a plate, and a boxing glove on a piston popping out over it
+			ci.draw_line(c + Vector2(-s, s * 0.5), c + Vector2(s, s * 0.5), Color("6ab04c"), s * 0.08, true)
+			ci.draw_rect(Rect2(c + Vector2(-s * 0.85, s * 0.32), Vector2(s * 0.5, s * 0.14)), Color("ff9f43"))
+			ci.draw_rect(Rect2(c + Vector2(s * 0.45, s * 0.12), Vector2(s * 0.34, s * 0.34)), Color("d99a55"))
+			ci.draw_rect(Rect2(c + Vector2(s * 0.35, -s * 0.12), Vector2(s * 0.55, s * 0.24)), Color("8395a7"))
+			ci.draw_rect(Rect2(c + Vector2(-s * 0.2, -s * 0.05), Vector2(s * 0.6, s * 0.1)), Color("dfe4ea"))
+			ci.draw_circle(c + Vector2(-s * 0.35, 0), s * 0.24, Color("ff3838"))
+			ci.draw_circle(c + Vector2(-s * 0.42, -s * 0.08), s * 0.07, Color(1, 1, 1, 0.6))
+			Art._star(ci, c + Vector2(-s * 0.75, -s * 0.4), s * 0.28, Color(2.2, 1.6, 0.4))
+		"circus_show":
+			# 🎪 a cannon firing up and over onto a trampoline
+			ci.draw_line(c + Vector2(-s, s * 0.5), c + Vector2(s, s * 0.5), Color("6ab04c"), s * 0.08, true)
+			ci.draw_set_transform(c + Vector2(-s * 0.55, s * 0.2), -0.45, Vector2.ONE)
+			ci.draw_rect(Rect2(Vector2(-s * 0.35, -s * 0.16), Vector2(s * 0.7, s * 0.32)), Color("e84118"))
+			ci.draw_rect(Rect2(Vector2(-s * 0.05, -s * 0.16), Vector2(s * 0.08, s * 0.32)), Color("ffd43b"))
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			var arc := PackedVector2Array()
+			for i in 9:
+				var u := float(i) / 8.0
+				arc.append(c + Vector2(lerpf(-s * 0.25, s * 0.6, u), -s * 0.05 - sin(u * PI) * s * 0.6))
+			for i in 4:
+				ci.draw_line(arc[i * 2], arc[i * 2 + 1], Color(1, 1, 1, 0.8), maxf(1.5, s * 0.04), true)
+			ci.draw_circle(arc[8], s * 0.1, Color("f6d7b0"))
+			ci.draw_rect(Rect2(c + Vector2(s * 0.3, s * 0.3), Vector2(s * 0.65, s * 0.08)), Color("ffd43b"))
+			ci.draw_line(c + Vector2(s * 0.35, s * 0.38), c + Vector2(s * 0.33, s * 0.5), Color("2f3542"), maxf(1.5, s * 0.04))
+			ci.draw_line(c + Vector2(s * 0.9, s * 0.38), c + Vector2(s * 0.92, s * 0.5), Color("2f3542"), maxf(1.5, s * 0.04))
 		"catapult":
 			ci.draw_rect(Rect2(c + Vector2(-s * 0.5, s * 0.25), Vector2(s, s * 0.3)), Color("d0573f"))
 			ci.draw_line(c + Vector2(s * 0.1, s * 0.15), c + Vector2(-s * 0.8, -s * 0.6), wood, s * 0.12, true)

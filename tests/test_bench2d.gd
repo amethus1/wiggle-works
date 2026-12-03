@@ -7,7 +7,7 @@ extends TestBase
 ## It isn't part of the test suite.
 ##
 ##   godot --headless --path . --fixed-fps 120 -- --test=bench2d
-##       [--fighters=160] [--secs=20] [--seed=7] [--world=battle] [--calm | --ko] [--prof] [--verbose]
+##       [--fighters=160] [--secs=20] [--seed=7] [--world=battle] [--calm | --ko] [--toys] [--prof] [--verbose]
 ##   godot --path . --fixed-fps 120 -- --test=bench2d --secs=3 --shot=big.png   (a picture of it)
 ##
 ## --fixed-fps 120 runs exactly one physics step per frame, as fast as the
@@ -15,6 +15,8 @@ extends TestBase
 ## the end only changes if the game behaves differently (or the seed changes).
 ## --calm is just the battle: no toys, Wigglies, machines, magic or powers.
 ## --ko is the aftermath: everyone is knocked out at the start, in heaps.
+## --toys puts the world's 🎪 World toys in (they're off otherwise, so the
+## fighters' numbers stay comparable).
 ## --prof also shows which part of the world's physics step the time goes to,
 ## --verbose prints how things stand every second, and --shot=file.png (in a
 ## window, not --headless) saves what it looks like at the end.
@@ -77,6 +79,9 @@ func _ready() -> void:
 	fx.world = w
 	add_child(fx)
 	w.fx.connect(fx.handle)
+	# 🎪 World toys off: this measures fighters (and stays comparable with
+	# runs from before there were any); --toys puts them on
+	w.world_toys = args.has("toys")
 	w.load_world(wid, false)
 	var cam := Cam.new()
 	cam.effects = fx if not args.has("shot") else null   # (no screen shake in pictures: it follows the clock)

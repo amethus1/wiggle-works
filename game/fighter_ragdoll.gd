@@ -4,7 +4,8 @@ class_name FighterRagdoll
 ## up), popping it back out of the ground, and lying still once
 ## knocked out: still lying on something?, knocked while lying there, waking
 ## up. (Keeping the joints together and noticing it has stopped are
-## Fighter._solve_limits and _rest_check: they run every physics step.)
+## Fighter._solve_limits and _rest_check: they run every physics step. Its
+## muscles, for an awake ragdoll, are FighterRig.)
 ## Everything here takes the fighter; all the state stays in Fighter.
 
 static var _touch_q: PhysicsShapeQueryParameters2D = null
@@ -17,17 +18,40 @@ static func unbury(f: Fighter) -> void:
 		return
 	var c := f.center()
 	var hs := f.half_size()
-	var to: Vector2 = f.world.lift_out_of_ground(c, 6.0 * f.size)
+	var to: Vector2 = clear_spot(f, c, 6.0 * f.size)
 	if f.state == "stand":
 		var feet := Vector2(0.0, hs.y - minf(hs.x, hs.y))
-		to = f.world.lift_out_of_ground(to + feet, minf(hs.x, hs.y) * 0.9) - feet
+		to = clear_spot(f, to + feet, minf(hs.x, hs.y) * 0.9) - feet
 	var up: Vector2 = to - c
-	if up.y > -1.0:
+	if up.length() < 1.0:
 		return
 	for b in bs:
 		b.global_position += up
 		b.linear_velocity = Vector2.ZERO
 		b.angular_velocity = 0.0
+
+
+## The nearest spot "up" from `at` (against gravity: under Upside Down
+## gravity that's downward) where a circle of radius `r` is clear of the
+## ground. World.lift_out_of_ground always goes up the screen: a fighter
+## getting up against the ceiling under Upside Down gravity was lifted right
+## through it, out of the world.
+static func clear_spot(f: Fighter, at: Vector2, r: float) -> Vector2:
+	var g: Vector2 = f.world.gravity_dir()
+	var up := -g
+	if up.y <= 0.0:
+		return f.world.lift_out_of_ground(at, r)
+	var p := at
+	for step in 80:
+		var blocked := false
+		for k in 9:
+			if f.world.in_ground(p if k == 8 else p + Vector2.from_angle(TAU * k / 8.0) * r):
+				blocked = true
+				break
+		if not blocked:
+			return p
+		p += up * 12.0
+	return at
 
 
 static func _part(f: Fighter, name: String, pos: Vector2, rot: float, half: Vector2, round_p: bool, m: float, vel: Vector2) -> FighterPart:
@@ -69,24 +93,49 @@ static func _seg(f: Fighter, c: Vector2, a: Vector2, b: Vector2) -> Array:
 	return [(wa + wb) * 0.5, (wb - wa).angle() - PI * 0.5, wa.distance_to(wb)]
 
 
-static func make_person(f: Fighter, c: Vector2, v: Vector2, imp: Vector2) -> void:
+## Where each part of a person standing in pose `o` (Fighter.pose) around
+## `c` is: name -> [middle, angle, length]. A ragdoll part's own space is the
+## same as its piece here (it's made from these), so a spot on a limb in that
+## space (a rope's end, a nail) is the same spot standing or tumbling.
+static func person_segs(f: Fighter, c: Vector2, o: Dictionary) -> Dictionary:
+	var out := {"head": [c + f.flipped(o.head), 0.0, 0.0], "torso": _seg(f, c, o.shoulder, o.hip)}
+	for side in ["f", "b"]:
+		out["uarm_" + side] = _seg(f, c, o.shoulder, o["elbow_" + side])
+		out["larm_" + side] = _seg(f, c, o["elbow_" + side], o["hand_" + side])
+		out["thigh_" + side] = _seg(f, c, o.hip, o["knee_" + side])
+		out["shin_" + side] = _seg(f, c, o["knee_" + side], o["foot_" + side])
+	return out
+
+
+## The same for a beast standing at `c`: its body, head, legs, neck, tail,
+## jaw, trunk and wings (see BeastParts).
+static func beast_segs(f: Fighter, c: Vector2) -> Dictionary:
+	return BeastParts.segs(f, c)
+
+
+## `still`: made from standing on purpose (grabbed, getting active: see
+## Fighter.activate), not knocked flying: no random tumble.
+static func make_person(f: Fighter, c: Vector2, v: Vector2, imp: Vector2, still := false) -> void:
 	var o := f.pose()
 	var s := f.size
 	var m := 3.0 * s * s
-	var spin := randf_range(-4.0, 4.0)
+	var spin := 0.0 if still else randf_range(-4.0, 4.0)
 	var vel := v + imp
-	_part(f, "head", c + f.flipped(o.head), 0.0, Vector2(11, 11) * s, true, m * 0.13, vel * 1.1)
-	var tor := _seg(f, c, o.shoulder, o.hip)
+	var sg := person_segs(f, c, o)
+	_part(f, "head", sg.head[0], 0.0, Vector2(11, 11) * s, true, m * 0.13, vel * (1.0 if still else 1.1))
+	var tor: Array = sg.torso
 	_part(f, "torso", tor[0], tor[1], Vector2(7, maxf(8.0, tor[2] * 0.5 + 4.0 * s)) * Vector2(s, 1.0), false, m * 0.4, vel)
 	for side in ["f", "b"]:
-		var ua := _seg(f, c, o.shoulder, o["elbow_" + side])
-		_part(f, "uarm_" + side, ua[0], ua[1], Vector2(3.0 * s, ua[2] * 0.5), false, m * 0.06, vel * 1.15)
-		var la := _seg(f, c, o["elbow_" + side], o["hand_" + side])
-		_part(f, "larm_" + side, la[0], la[1], Vector2(2.6 * s, la[2] * 0.5), false, m * 0.05, vel * 1.2)
-		var th := _seg(f, c, o.hip, o["knee_" + side])
-		_part(f, "thigh_" + side, th[0], th[1], Vector2(3.6 * s, th[2] * 0.5), false, m * 0.1, vel * 0.95)
-		var sn := _seg(f, c, o["knee_" + side], o["foot_" + side])
-		_part(f, "shin_" + side, sn[0], sn[1], Vector2(3.2 * s, sn[2] * 0.5), false, m * 0.08, vel * 0.9)
+		if not f.popped.has("arm_" + side):   # (🧩 popped off: see FighterTricks)
+			var ua: Array = sg["uarm_" + side]
+			_part(f, "uarm_" + side, ua[0], ua[1], Vector2(3.0 * s, ua[2] * 0.5), false, m * 0.06, vel * (1.0 if still else 1.15))
+			var la: Array = sg["larm_" + side]
+			_part(f, "larm_" + side, la[0], la[1], Vector2(2.6 * s, la[2] * 0.5), false, m * 0.05, vel * (1.0 if still else 1.2))
+		if not f.popped.has("leg_" + side):
+			var th: Array = sg["thigh_" + side]
+			_part(f, "thigh_" + side, th[0], th[1], Vector2(3.6 * s, th[2] * 0.5), false, m * 0.1, vel * (1.0 if still else 0.95))
+			var sn: Array = sg["shin_" + side]
+			_part(f, "shin_" + side, sn[0], sn[1], Vector2(3.2 * s, sn[2] * 0.5), false, m * 0.08, vel * (1.0 if still else 0.9))
 	for p in f.parts.values():
 		p.angular_velocity = spin
 	_join(f, "torso", "head", c + f.flipped(o.neck), -0.7, 0.7)
@@ -100,25 +149,59 @@ static func make_person(f: Fighter, c: Vector2, v: Vector2, imp: Vector2) -> voi
 	_no_self_collide(f)
 
 
-static func make_beast(f: Fighter, c: Vector2, v: Vector2, imp: Vector2) -> void:
-	var b: Vector2 = f.def.body * f.size
-	var bc := c + Vector2(0, -float(f.def.legs) * f.size * 0.5)
-	var m := maxf(1.0, f.def.body.x * f.def.body.y / 900.0) * f.size * f.size
-	var vel := v + imp
-	_part(f, "torso", bc, 0.0, Vector2(b.x * 0.45, b.y * 0.42 + float(f.def.legs) * f.size * 0.25), false, m * 0.75, vel)
-	var hr := float(f.def.head) * f.size
-	var neck_len := float(f.def.neck) * f.size
-	var hp_pos := bc + Vector2(f.facing * (b.x * 0.48 + neck_len * 0.6 + hr * 0.6), -b.y * 0.35 - neck_len * (0.9 if f.def.get("long_neck", false) else 0.5))
-	_part(f, "head", hp_pos, 0.0, Vector2(hr * 0.8, hr * 0.8), true, m * 0.12, vel * 1.1)
-	_join(f, "torso", "head", bc + Vector2(f.facing * b.x * 0.45, -b.y * 0.2), -0.8, 0.8)
-	var tl := float(f.def.tail) * f.size
-	if tl > 14.0:
-		var tp := bc + Vector2(-f.facing * (b.x * 0.45 + tl * 0.45), -b.y * 0.05)
-		_part(f, "tail", tp, 0.0, Vector2(tl * 0.45, maxf(3.0, b.y * 0.12)), false, m * 0.1, vel)
-		_join(f, "torso", "tail", bc + Vector2(-f.facing * b.x * 0.42, -b.y * 0.05), -0.9, 0.9)
-	for p in f.parts.values():
-		p.angular_velocity = randf_range(-3.0, 3.0)
-	_no_self_collide(f)
+## Limb `key` ("arm_f", "leg_b"...) back on a person's ragdoll (popped off
+## and clicked back in: FighterTricks.snap_back), where it goes on the torso,
+## hanging as it would standing. Its joints work just like the others.
+static func add_limb(f: Fighter, key: String) -> void:
+	var tor = f.parts.get("torso")
+	if f.beast or not (tor is FighterPart) or not is_instance_valid(tor) or not FighterTricks.LIMBS.has(key):
+		return
+	var names: Array = FighterTricks.LIMBS[key]
+	if f.parts.has(names[0]) or f.parts.has(names[1]):
+		return
+	var s := f.size
+	var m := 3.0 * s * s
+	var o := f.pose_from(0.0, 0.0, true, f.aim, 0.0)
+	var sg := person_segs(f, Vector2.ZERO, o)
+	var st: Array = sg.torso
+	# from where it is in the standing pose (round 0, 0) to where the torso is now
+	var xf: Transform2D = (tor as FighterPart).global_transform * Transform2D(float(st[1]), st[0]).affine_inverse()
+	var turn := xf.get_rotation()
+	var side := key.substr(key.length() - 1)
+	var arm := key.begins_with("arm")
+	var halves := [3.0, 2.6] if arm else [3.6, 3.2]
+	var masses := [0.06, 0.05] if arm else [0.1, 0.08]
+	var v: Vector2 = (tor as FighterPart).linear_velocity
+	var made: Array = []
+	for i in 2:
+		var e: Array = sg[names[i]]
+		made.append(_part(f, names[i], xf * (e[0] as Vector2), float(e[1]) + turn, Vector2(float(halves[i]) * s, float(e[2]) * 0.5), false, m * float(masses[i]), v))
+	if arm:
+		_join(f, "torso", names[0], xf * f.flipped(o.shoulder), -2.7, 2.7)
+		_join(f, names[0], names[1], xf * f.flipped(o["elbow_" + side]), -2.4, 0.2)
+	else:
+		_join(f, "torso", names[0], xf * f.flipped(o.hip), -1.6, 1.6)
+		_join(f, names[0], names[1], xf * f.flipped(o["knee_" + side]), -0.1, 2.4)
+	for p: FighterPart in made:
+		for q in f.parts.values():
+			if q != p and is_instance_valid(q):
+				p.add_collision_exception_with(q)
+		if f.weapon_toy and is_instance_valid(f.weapon_toy):
+			f.weapon_toy.add_collision_exception_with(p)
+		if f._resting:
+			p.freeze = true
+	f._tgt = PackedFloat32Array()
+	f._tgt_at = -100
+	f._hold = PackedFloat32Array()
+	if f._resting:
+		wake(f)
+
+
+## An articulated beast: its body and head, legs, a long neck in three
+## pieces, a tail in one or two, a hinged jaw, a trunk, wings (see BeastParts:
+## its joints get muscles all the same, FighterRig.targets and feet_of).
+static func make_beast(f: Fighter, c: Vector2, v: Vector2, imp: Vector2, still := false) -> void:
+	BeastParts.make(f, c, v, imp, still)
 
 
 static func _join(f: Fighter, a: String, b: String, at: Vector2, lo: float, hi: float) -> void:
@@ -146,37 +229,67 @@ static func _join(f: Fighter, a: String, b: String, at: Vector2, lo: float, hi: 
 
 
 ## Glue, hinges, ropes, springs and wires tied to us stay on when we fall
-## over or get back up (Fighter.ragdoll and stand_up swap our bodies): each
-## end on one of the `old` bodies (about to go) moves to the new body nearest
-## that spot. Glue and hinges keep the very spot and get new pins, so what's
-## stuck on stays put; ropes, springs and wires move onto the body itself.
+## over or get back up (Fighter.ragdoll, activate and stand_up swap our
+## bodies): each end on one of the `old` bodies (about to go) moves to the
+## part it's tied to (Link.part_a / part_b: a hand stays on the hand), or
+## (an end from before limbs were remembered) to the part nearest that spot,
+## which it then remembers. Glue and hinges keep the very spot and get new
+## pins, so what's stuck on stays put; ropes, springs and wires go to their
+## spot on the part itself (standing, where that part is drawn: Link.world_a).
 static func carry_links(f: Fighter, old: Array) -> void:
 	if old.is_empty():
 		return
+	var rebuild: Array = []
 	for l: Link in f.world.links:
-		if not l.valid():
+		if l.broken:
 			continue
-		var on_a := old.has(l.a)
-		if not on_a and not old.has(l.b):
-			continue
-		var p: Vector2 = l.world_a() if on_a else l.world_b()
-		var nb := f.body_near(p) as FighterPart
-		if nb == null:
-			continue
-		var pinned := l.kind == "glue" or l.kind == "hinge"
-		var at := nb.to_local(p) if pinned else _onto(nb, nb.to_local(p))
-		if on_a:
-			l.a = nb
-			l.la = at
-		else:
-			l.b = nb
-			l.lb = at
-		if pinned:
-			for j in l.pins:
-				if is_instance_valid(j):
-					j.queue_free()
-			l.pins.clear()
-			l.build(f.world.pin_parent)
+		for end in 2:
+			var was: PhysicsBody2D = l.a if end == 0 else l.b
+			if not old.has(was) or not is_instance_valid(was):
+				continue
+			var p: Vector2 = l.world_a() if end == 0 else l.world_b()
+			var pname: String = l.part_a if end == 0 else l.part_b
+			var k: Vector2 = l.ka if end == 0 else l.kb
+			if pname == "" and was is FighterPart and (was as FighterPart).part != "body":
+				pname = (was as FighterPart).part
+				k = (was as FighterPart).to_local(p)
+			var nb: FighterPart = f.body if f.state == "stand" else (f.parts.get(pname) as FighterPart if pname != "" else null)
+			if nb == null or not is_instance_valid(nb):
+				nb = f.body_near(p) as FighterPart
+			if nb == null:
+				continue
+			if pname == "":
+				# (from before limbs were remembered: the nearest one from now on)
+				pname = nb.part if nb.part != "body" else f.limb_at(p)
+				k = f.limb_xform(pname).affine_inverse() * p
+			var pinned := l.kind == "glue" or l.kind == "hinge"
+			var at: Vector2
+			if pinned:
+				at = nb.to_local(p)   # (the very spot)
+				k = at if nb.part == pname else f.limb_xform(pname).affine_inverse() * p
+			elif nb.part == pname:
+				k = _onto(nb, k)
+				at = k
+			else:
+				at = nb.to_local(f.limb_point(pname, k))
+			if end == 0:
+				l.a = nb
+				l.la = at
+				l.part_a = pname
+				l.ka = k
+			else:
+				l.b = nb
+				l.lb = at
+				l.part_b = pname
+				l.kb = k
+			if pinned and not rebuild.has(l):
+				rebuild.append(l)
+	for l: Link in rebuild:
+		for j in l.pins:
+			if is_instance_valid(j):
+				j.queue_free()
+		l.pins.clear()
+		l.build(f.world.pin_parent)
 
 
 ## `local` (a spot in part `p`'s own space) moved onto the part itself.
