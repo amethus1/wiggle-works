@@ -28,10 +28,12 @@ func _process(_d: float) -> void:
 	if world == null:
 		return
 	# the water itself (its shape and colors) only changes when the ponds do
+	# (and then the surface too: the last pond erased takes its waves with it)
 	if int(world.water_version) != _drawn_v:
 		_drawn_v = int(world.water_version)
 		queue_redraw()
-	if not world.water_shapes.is_empty():
+		_surf.queue_redraw()
+	elif not world.water_shapes.is_empty():
 		_surf.queue_redraw()
 
 

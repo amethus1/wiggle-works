@@ -41,6 +41,8 @@ var _move_sent := 0.0
 var _input_t := 0.0
 var _grab_t := 0.0
 var _rotate_t := 0.0
+var _follow_id := 0      # the instance the camera follows while playing as someone (see _process)
+var _down_uid := -1      # the fighter you play, knocked out with nobody to jump to (see _fighter_down)
 var _env: WorldEnvironment
 
 
@@ -225,16 +227,23 @@ func start_placing(id: String) -> void:
 		hud.toast("Click anywhere to drop: " + Catalog.spawn_name(id))
 
 
-func play_as(uid: int) -> void:
+## Plays as Wiggly or fighter `uid`. `msg` is said instead of the usual how-to.
+func play_as(uid: int, msg := "") -> void:
 	var t = world.things.get(uid)
 	if not (t is Wiggly or t is Fighter):
 		return
 	playing_uid = uid
+	_down_uid = -1
 	send({"cmd": "play", "uid": uid})
 	cam.follow = t
+	_follow_id = t.get_instance_id()
 	if hud:
 		hud.refresh_selection()
-		if t is Fighter:
+		if msg != "":
+			hud.toast(msg, 3.0)
+		elif t is Fighter and t.def.get("flies", false):
+			hud.toast("You're playing as the %s! A/D and W/S to fly, aim with the mouse, click (or hold F) to attack. Esc to stop." % t.display_name(), 4.0)
+		elif t is Fighter:
 			hud.toast("You're playing as the %s! A/D to walk, W to jump, aim with the mouse, click (or hold F) to attack. Esc to stop." % t.display_name(), 4.0)
 		else:
 			hud.toast("You're playing as %s! A/D to roll, W to jump, F for %s. Esc to stop." % [t.display_name(), t.def.special])
@@ -247,12 +256,16 @@ func stop_playing() -> void:
 	send({"cmd": "play", "uid": -1})
 	playing_uid = -1
 	cam.follow = null
+	_follow_id = 0
 	if hud:
 		hud.refresh_selection()
 
 
 # ------------------------------------------------------------------- input
 func _unhandled_input(e: InputEvent) -> void:
+	if _popup_open():
+		_popup_key(e)
+		return
 	if e is InputEventMouseButton:
 		_mouse_button(e)
 	elif e is InputEventMouseMotion:
@@ -276,9 +289,12 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 		cam.zoom_at(e.position, 1.0 / 1.12)
 		return
 	if e.button_index == MOUSE_BUTTON_MIDDLE:
-		drag = {"mode": "pan"} if e.pressed else {}
+		_drop_drag()   # (in the middle of dragging something with the left button: let it go first)
+		if e.pressed:
+			drag = {"mode": "pan"}
 		return
 	if e.button_index == MOUSE_BUTTON_RIGHT:
+		_drop_drag()
 		if e.pressed:
 			if placing != "":
 				placing = ""
@@ -292,8 +308,6 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 				select(th.uid)
 			else:
 				drag = {"mode": "pan"}
-		else:
-			drag = {}
 		return
 	if e.button_index != MOUSE_BUTTON_LEFT:
 		return
@@ -303,8 +317,67 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 		_left_up(wp, e)
 
 
+## Playing a fighter that's up (the mouse aims and attacks, 0-9 don't pick
+## tools). Knocked out, the mouse and keys work as usual again.
 func _playing_fighter() -> bool:
-	return playing_uid >= 0 and world.things.get(playing_uid) is Fighter
+	var f = world.things.get(playing_uid) if playing_uid >= 0 else null
+	return f is Fighter and f.alive()
+
+
+## The fighter you're playing got knocked out: like first person in 3D
+## Battle, you jump into the nearest teammate who's still up and keep going.
+## With nobody left on your team you stay with it (it might get 💖 Revived)
+## and ⏹ Stop shows in its bar.
+func _fighter_down(f: Fighter) -> void:
+	if _down_uid == f.uid:
+		return
+	var next := _teammate_of(f)
+	if next:
+		var was_selected := selected_uid == f.uid
+		play_as(next.uid, "💫 Knocked out! Now you're the %s. Keep going!" % next.display_name())
+		if was_selected:
+			select(next.uid)
+		return
+	_down_uid = f.uid
+	send({"cmd": "input", "move": 0.0, "attack": false})
+	drag = {}
+	select(f.uid)
+	if hud:
+		hud.toast("💫 Knocked out! Nobody left on your team. 💖 Revive, or ⏹ Stop.", 3.5)
+
+
+## The nearest teammate of `f` that's still up and nobody else is playing
+## (wild animals only count their own kind). One that's only knocked down,
+## and will get back up, if there's nobody standing close by.
+func _teammate_of(f: Fighter) -> Fighter:
+	var best: Fighter = null
+	var bd := INF
+	for o: Fighter in world.fighters():
+		if o == f or not o.alive() or o.player_id >= 0 or o.team != f.team or (f.team == "wild" and o.type != f.type):
+			continue
+		var d := o.center().distance_to(f.center()) + (0.0 if o.state == "stand" else 500.0)
+		if d < bd:
+			bd = d
+			best = o
+	return best
+
+
+## Up (1) or down (-1) while playing a flying fighter: W, ↑ or Space, and S or ↓.
+func _fly_dir() -> float:
+	if _keys_busy():
+		return 0.0
+	var v := 0.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_SPACE):
+		v += 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		v -= 1.0
+	return v
+
+
+## Playing a pterodactyl (or anything else that flies)?
+func _playing_flyer() -> bool:
+	var f = world.things.get(playing_uid) if playing_uid >= 0 else null
+	return f is Fighter and f.def.get("flies", false)
 
 
 func _left_down(wp: Vector2, e: InputEventMouseButton) -> void:
@@ -387,6 +460,38 @@ func _left_up(wp: Vector2, _e: InputEventMouseButton) -> void:
 	drag = {}
 
 
+## Stops whatever the mouse was doing without finishing it (another button
+## went down, or a pop-up opened): lets go of a held thing (on the host too,
+## over Wi-Fi) and stops attacking. A platform or link half-drawn is dropped.
+func _drop_drag() -> void:
+	match String(drag.get("mode", "")):
+		"grab":
+			send({"cmd": "release"})
+			Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+		"attack":
+			send({"cmd": "input", "move": _move_dir(), "attack": false})
+	drag = {}
+
+
+## A pop-up (❓ Help, ⚙️ Settings, 💾, 📒, 👥) is open: it has the keys and the
+## mouse, and the playground waits behind it.
+func _popup_open() -> bool:
+	return hud != null and hud.has_modal()
+
+
+## The keys while a pop-up is open: Esc (or H for ❓ Help) closes it; letting
+## go of a walk key still stops whoever you play as. Nothing else reaches the
+## world (Delete, Space, the number keys...).
+func _popup_key(e: InputEvent) -> void:
+	var k := e as InputEventKey
+	if k == null:
+		return
+	if not k.pressed:
+		_key_up(k)
+	elif not k.echo and (k.keycode == KEY_ESCAPE or (k.keycode in [KEY_H, KEY_SLASH] and hud.modal.has_meta("help"))):
+		hud.close_top()
+
+
 func _mouse_motion(e: InputEventMouseMotion) -> void:
 	var wp := cam.screen_to_world(e.position)
 	match String(drag.get("mode", "")):
@@ -414,6 +519,8 @@ func _send_drag(wp: Vector2, whole: bool) -> void:
 
 
 func _resize(th, grow: bool) -> void:
+	if th == null or not is_instance_valid(th):
+		return   # (gone already: a button on the bar clicked as it went)
 	var s: float = th.size if th is Wiggly or th is Fighter else th.size_scale
 	s = s * (1.18 if grow else 1.0 / 1.18)
 	send({"cmd": "resize", "uid": th.uid, "s": s})
@@ -430,8 +537,15 @@ func _key(e: InputEventKey) -> void:
 				stop_playing()
 				return
 			KEY_W, KEY_UP, KEY_SPACE:
-				send({"cmd": "input", "move": _move_dir(), "jump": true})
+				if _playing_flyer():
+					send({"cmd": "input", "move": _move_dir(), "fly": _fly_dir()})
+				else:
+					send({"cmd": "input", "move": _move_dir(), "jump": true})
 				return
+			KEY_S, KEY_DOWN:
+				if _playing_flyer():
+					send({"cmd": "input", "move": _move_dir(), "fly": _fly_dir()})
+					return
 			KEY_F:
 				if _playing_fighter():
 					var mp := local_pos()
@@ -498,14 +612,17 @@ func _key_up(e: InputEventKey) -> void:
 		send({"cmd": "input", "move": _move_dir()})
 	if _playing_fighter() and e.keycode == KEY_F:
 		send({"cmd": "input", "move": _move_dir(), "attack": false})
+	if _playing_flyer() and e.keycode in [KEY_W, KEY_S, KEY_UP, KEY_DOWN, KEY_SPACE]:
+		send({"cmd": "input", "move": _move_dir(), "fly": _fly_dir()})
 
 
 func _move_dir() -> float:
 	var m := 0.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		m -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		m += 1.0
+	if not _keys_busy():
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+			m -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+			m += 1.0
 	if hud:
 		m = clampf(m + hud.pad_move, -1.0, 1.0)
 	return m
@@ -517,8 +634,10 @@ func _process(dt: float) -> void:
 	if world.backdrop:
 		world.backdrop.cam_pos = cam.center()
 		world.backdrop.cam_zoom = cam.zoom.x
+	if _popup_open() and not drag.is_empty():
+		_drop_drag()   # (the button will be let go of over the pop-up, not here)
 	# camera keys (not while playing as a Wiggly)
-	if playing_uid < 0 and not _typing():
+	if playing_uid < 0 and not _keys_busy():
 		var v := Vector2.ZERO
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 			v.x -= 1
@@ -534,7 +653,7 @@ func _process(dt: float) -> void:
 	if drag.get("mode", "") == "grab":
 		_grab_hold_t(dt)
 	# rotate the selected toy with Q / E
-	if selected_uid >= 0 and not _typing() and playing_uid < 0:
+	if selected_uid >= 0 and not _keys_busy() and playing_uid < 0:
 		var d := (1.0 if Input.is_key_pressed(KEY_E) else 0.0) - (1.0 if Input.is_key_pressed(KEY_Q) else 0.0)
 		_rotate_t -= dt
 		if d != 0.0 and _rotate_t <= 0.0:
@@ -544,13 +663,24 @@ func _process(dt: float) -> void:
 	if playing_uid >= 0:
 		if not world.things.has(playing_uid):
 			stop_playing()
+		elif _follow_id != 0 and not is_instance_id_valid(_follow_id):
+			# resized: a new body took its place (and its number), follow that one
+			var now_t = world.things.get(playing_uid)
+			cam.follow = now_t
+			_follow_id = now_t.get_instance_id()
+		elif world.things.get(playing_uid) is Fighter and not world.things.get(playing_uid).alive():
+			_fighter_down(world.things.get(playing_uid))
 		elif _playing_fighter():
+			_down_uid = -1   # (💖 Revived: yours again)
 			# fighters aim at the mouse, so keep telling the host where it is
 			_input_t -= dt
 			if _input_t <= 0.0:
 				_input_t = 0.06 if mode == "client" else 0.03
 				var mp := local_pos()
-				send({"cmd": "input", "move": _move_dir(), "ax": mp.x, "ay": mp.y})
+				var c := {"cmd": "input", "move": _move_dir(), "ax": mp.x, "ay": mp.y}
+				if _playing_flyer():
+					c.fly = _fly_dir()
+				send(c)
 		elif mode == "client":
 			_input_t -= dt
 			var m := _move_dir()
@@ -576,6 +706,11 @@ func _grab_hold_t(dt: float) -> void:
 func _typing() -> bool:
 	var f := get_viewport().gui_get_focus_owner()
 	return f is LineEdit or f is TextEdit
+
+
+## Keys held down are for something else right now: typing, or a pop-up.
+func _keys_busy() -> bool:
+	return _typing() or _popup_open()
 
 
 # ----------------------------------------------------------- tool overlay

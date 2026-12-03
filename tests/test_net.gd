@@ -4,6 +4,15 @@ extends TestBase
 ## godot --headless --path . -- --test=net
 
 
+## Calls `fn` every frame, after everything else has moved (a high process_priority).
+class Probe extends Node:
+	var fn: Callable
+
+	func _process(_dt: float) -> void:
+		if fn.is_valid():
+			fn.call()
+
+
 func wait_for(cond: Callable, secs := 3.0) -> bool:
 	var t := 0.0
 	while t < secs:
@@ -103,6 +112,19 @@ func _ready() -> void:
 	friend.send({"cmd": "revive", "uid": soldier.uid})
 	check(await wait_for(func(): return soldier.alive(), 2.0), "💖 a friend's Revive gets the host's fighter back up")
 	check(await wait_for(func(): return fs.alive() and String(fs.state) == "stand", 3.0), "and it's back up on the friend's screen too")
+	friend.select(-1)
+	# 🔍 a friend resizes a fighter: it keeps its number, so it stays selected on their screen
+	var rex: Fighter = host.world.fighters().filter(func(f): return f.type == "trex")[0]
+	var rex_uid := rex.uid
+	var rex_size := rex.size
+	friend.select(rex_uid)
+	friend._resize(friend.world.things.get(rex_uid), true)
+	check(await wait_for(func(): return host.world.things.get(rex_uid) is Fighter and host.world.things.get(rex_uid).size > rex_size * 1.1, 2.0),
+		"🔍 a friend's resize grows the fighter on the host, under the same number")
+	check(await wait_for(func():
+		var fr = friend.world.things.get(rex_uid)
+		return fr is Fighter and absf(fr.size - host.world.things.get(rex_uid).size) < 0.01, 2.0) and friend.selected_uid == rex_uid and friend.hud.selbar.visible,
+		"and on the friend's screen it's bigger too, and still selected")
 	friend.select(-1)
 
 	# 👥 snapshots only carry what changed since the last one the friend got
@@ -207,6 +229,11 @@ func _ready() -> void:
 	check(host.net.player_count() == 0, "the host notices when the friend leaves")
 	check(soldier.player_id == -1, "and the fighter they were playing gets its own brain back")
 	host.leave()
+	friend.queue_free()
+	host.queue_free()
+	await get_tree().create_timer(0.3).timeout
+	check(_delta_reused(), "NetDelta: an id that comes back as something else goes whole (KEY), and a table can have more than 32 fields")
+	await _together_more()
 
 	# 📡 the list of games on the Wi-Fi changes when a game's world or players do (and junk is tidied)
 	var lf := LanFinder.new()
@@ -237,6 +264,266 @@ func _ready() -> void:
 	panel.queue_free()
 	blocker.close()
 	finish()
+
+
+## What thing `uid` is in world `w` ("toy:wood_block", "wig:bloop", "fighter:trex" or "none").
+func _what(w: World, uid: int) -> String:
+	var t = w.things.get(uid)
+	if t is Toy:
+		return "toy:%s" % t.id
+	if t is Wiggly:
+		return "wig:%s@%.2f" % [t.kind, t.size]
+	if t is Fighter:
+		return "fighter:" + t.type
+	return "none"
+
+
+## True if the friend's world has the same thing as the host's under each of `uids`.
+func _same_things(hw: World, fw: World, uids: Array) -> bool:
+	for u in uids:
+		if _what(hw, int(u)) != _what(fw, int(u)):
+			return false
+	return true
+
+
+## A second host and friend: a save loaded over the playground (and undone),
+## slow motion, fighters' yes/noes and walk, and a swinging roped contraption.
+func _together_more() -> void:
+	var host := Game.new()
+	add_child(host)
+	host.begin({"world": "canvas", "mode": "host"})
+	var hw := host.world
+	var blk := hw.spawn_toy("wood_block", Vector2(-300, 200))
+	var wig := hw.spawn_wiggly("bloop", Vector2(0, 100))
+	var sol := hw.spawn_fighter("soldier", Vector2(300, 150), "red", "peaceful")
+	var friend := Game.new()
+	add_child(friend)
+	friend.begin({"world": "meadow", "mode": "client", "ip": "127.0.0.1"})
+	var fw := friend.world
+	check(await wait_for(func(): return fw.world_id == "canvas" and fw.things.size() == hw.things.size() and fw.things.size() >= 4, 5.0),
+		"a second friend joins (%d of %d things)" % [fw.things.size(), hw.things.size()])
+
+	# 📂 a save from another time, loaded over the playground: different things under the same numbers
+	var uids: Array = [blk.uid, wig.uid, sol.uid]
+	var save: Dictionary = JSON.parse_string(JSON.stringify(hw.serialize()))
+	for e in save.toys:
+		if int(e.uid) == blk.uid:
+			e.id = "beach_ball"
+	for e in save.wigglies:
+		e.kind = "boulder"
+	for e in save.fighters:
+		e.type = "trex"
+		e.weapon = 0
+	hw.push_undo()
+	hw.restore(save)      # (what loading a save does: Saves.load_slot)
+	check(_what(hw, uids[0]) == "toy:beach_ball" and _what(hw, uids[1]).begins_with("wig:boulder") and _what(hw, uids[2]) == "fighter:trex",
+		"(the host loads a save with other things under the same numbers)")
+	check(await wait_for(func(): return _same_things(hw, fw, uids), 3.0),
+		"📂 a friend sees the loaded save's things, not the old ones on their numbers (%s, %s, %s)" % [_what(fw, uids[0]), _what(fw, uids[1]), _what(fw, uids[2])])
+	await wait_for(func(): return false, 0.3)
+	check(thing_nodes(fw) == fw.things.size() and fw.things.size() == hw.things.size(),
+		"and no old copies are left lying about (%d drawn, %d real, the host has %d)" % [thing_nodes(fw), fw.things.size(), hw.things.size()])
+	hw.undo()
+	check(await wait_for(func(): return _what(hw, uids[0]) == "toy:wood_block" and _same_things(hw, fw, uids), 3.0),
+		"↩️ undoing the load: the friend sees the old things again (%s, %s, %s)" % [_what(fw, uids[0]), _what(fw, uids[1]), _what(fw, uids[2])])
+	# a Wiggly made bigger is a new one under the old one's number
+	host.send({"cmd": "resize", "uid": uids[1], "s": 1.6})
+	check(await wait_for(func(): return _what(hw, uids[1]) != "wig:bloop@1.00" and _same_things(hw, fw, uids), 3.0),
+		"a Wiggly made bigger is bigger on the friend's screen too (%s)" % _what(fw, uids[1]))
+
+	# 🐢 slow motion: friends still get 20 snapshots a (real) second, and their effects go slow too
+	var rx: NetDelta.Receiver = friend.net._rx
+	host.send({"cmd": "speed", "v": 0.3})
+	await wait_real_for(func(): return false, 0.3)
+	var got0 := rx.got
+	var t0 := Time.get_ticks_msec()
+	await wait_real_for(func(): return false, 1.5)
+	var rate := (rx.got - got0) * 1000.0 / maxf(1.0, Time.get_ticks_msec() - t0)
+	check(rate >= 15.0, "🐢 in slow motion a friend still gets ~20 snapshots a second (%.1f), so things move smoothly" % rate)
+	# (both games are on this one computer here: pretend the friend's is still going at full speed)
+	Engine.time_scale = 1.0
+	fw.time_scale = 1.0
+	check(await wait_real_for(func(): return is_equal_approx(Engine.time_scale, 0.3), 2.0),
+		"and the friend's game slows down with the host's, so its effects match (%.2f)" % Engine.time_scale)
+	host.send({"cmd": "speed", "v": 1.0})
+	check(await wait_for(func(): return is_equal_approx(Engine.time_scale, 1.0) and is_equal_approx(fw.time_scale, 1.0), 2.0), "and back to full speed")
+
+	# 🦵 fighters' yes/noes are one field now, and the walk goes round (an angle)
+	sol = hw.things.get(uids[2])
+	sol.shield = true
+	sol.body_armor = true
+	sol.player_id = 7
+	sol.walk = 1000.3
+	var fsol = fw.things.get(uids[2])
+	check(await wait_for(func(): return (fsol is Fighter and fsol.shield and fsol.body_armor and fsol.player_id >= 0
+		and absf(angle_difference(fsol.walk, sol.walk)) < 0.01 and fsol.grounded == sol.grounded), 2.0),
+		"a fighter's shield, armour, player and walk reach the friend (walk %.3f for %.3f)" % [fsol.walk if fsol is Fighter else -1.0, fposmod(sol.walk, TAU)])
+	sol.shield = false
+	sol.player_id = -1
+	check(await wait_for(func(): return fsol is Fighter and not fsol.shield and fsol.body_armor and fsol.player_id < 0, 2.0), "and when they change")
+	check(NetCommon.FIGHTERS.size() + 8 <= NetDelta.MAX_FIELDS, "there's room for more fighter fields (%d of %d)" % [NetCommon.FIGHTERS.size(), NetDelta.MAX_FIELDS])
+
+	await _ropes(host, friend)
+	friend.leave()
+	host.leave()
+	friend.queue_free()
+	host.queue_free()
+	await get_tree().create_timer(0.3).timeout
+
+
+## 🪢 A roped contraption swinging on the host: the friend's copies of the
+## toys move smoothly and its ropes stay on them, links that only move cost
+## nothing, and a rope keeps its own sag when another link goes.
+func _ropes(host: Game, friend: Game) -> void:
+	var hw := host.world
+	var fw := friend.world
+	var balls: Array = []
+	for i in 3:
+		var top := hw.spawn_toy("wood_block", Vector2(-500.0 + i * 160.0, -450.0))
+		top.nailed = true
+		top.update_freeze()
+		var ball := hw.spawn_toy("bowling_ball", Vector2(-360.0 + i * 160.0, -330.0))
+		hw.add_link("rope", top, ball, top.global_position, ball.global_position)
+		balls.append(ball)
+	var box := hw.spawn_toy("wood_block", Vector2(200.0, -300.0))
+	hw.add_link("spring", balls[2], box, balls[2].global_position, box.global_position)
+	var bloop := hw.spawn_wiggly("gummy", Vector2(450.0, -250.0))
+	hw.add_link("rope", balls[1], bloop.points[0], balls[1].global_position, bloop.points[0].global_position)
+	var guy: Fighter = hw.things.get(sol_uid(hw))
+	if guy:
+		hw.add_link("rope", box, guy.body_near(guy.center()), box.global_position, guy.center())
+	var bat := hw.spawn_toy("battery", Vector2(-600.0, 250.0))
+	var lamp := hw.spawn_toy("lamp", Vector2(-520.0, 250.0))
+	hw.add_link("wire", bat, lamp, bat.global_position, lamp.global_position)
+	# (and a slack rope hanging still between two nailed blocks, made last)
+	var post_a := hw.spawn_toy("wood_block", Vector2(300.0, -550.0))
+	var post_b := hw.spawn_toy("wood_block", Vector2(500.0, -550.0))
+	for p: Toy in [post_a, post_b]:
+		p.nailed = true
+		p.update_freeze()
+	hw.add_link("rope", post_a, post_b, post_a.global_position, post_b.global_position)
+	post_b.global_position = Vector2(380.0, -550.0)
+	var n_links := hw.links.size()
+	check(await wait_for(func(): return fw.link_view.remote_links.size() == n_links, 3.0),
+		"🪢 the friend sees every rope, spring and wire (%d of %d)" % [fw.link_view.remote_links.size(), n_links])
+	# while it swings, at the end of each of the friend's frames (what's drawn):
+	# where its copy of a ball is, and how far its rope ends are from its toys
+	var pball: Toy = fw.things.get(balls[0].uid)
+	var drawn: Array = []
+	var worst := [0.0]
+	var probe := Probe.new()
+	probe.process_priority = 1000      # (after the friend's game has moved everything this frame)
+	probe.fn = func() -> void:
+		if is_instance_valid(pball):
+			drawn.append(pball.global_position)
+		for l: Dictionary in fw.link_view.remote_links:
+			for j in 2:
+				var end: Array = l.ends[j]
+				var t = fw.things.get(int(end[0]))
+				if int(end[1]) == NetCommon.ON_TOY and t is Toy:
+					worst[0] = maxf(worst[0], (l.a if j == 0 else l.b).distance_to(t.to_global(end[2])))
+	add_child(probe)
+	var tx: NetDelta.Sender = host.net._tx
+	var start: Vector2 = balls[0].global_position
+	var link_bytes := 0
+	var old_bytes := 0
+	var snaps := 0
+	var last_n := tx.n
+	for i in 60:
+		await get_tree().process_frame
+		if tx.n != last_n and tx.hist.has(tx.n - 1):
+			last_n = tx.n
+			var o := StreamPeerBuffer.new()
+			NetDelta.put_table(o, PackedInt32Array(NetCommon.LINKS), tx.hist[tx.n - 1].t.links, tx.hist[tx.n].t.links)
+			link_bytes += o.data_array.size()
+			# (what they cost before: all of them, whenever one moved)
+			var was: Array = []
+			for l in hw.links:
+				if not l.broken and l.valid():
+					was.append([l.kind, l.world_a(), l.world_b(), l.signal_on, l.rest])
+			old_bytes += var_to_bytes(was).size()
+			snaps += 1
+	probe.queue_free()
+	var swung: float = balls[0].global_position.distance_to(start)
+	var back := 0
+	for i in range(2, drawn.size()):
+		var d1: Vector2 = drawn[i] - drawn[i - 1]
+		var d0: Vector2 = drawn[i - 1] - drawn[i - 2]
+		if d1.dot(d0) < 0.0 and d1.length() > 0.5 and d0.length() > 0.5:
+			back += 1      # it went one way, then straight back
+	print("        links: %d bytes a snapshot while swinging (sent the old way: %d)" % [link_bytes / maxi(1, snaps), old_bytes / maxi(1, snaps)])
+	check(swung > 40.0 and drawn.size() > 30 and back <= 2,
+		"while it swings (%.0f px), the friend's copy of a ball moves smoothly (%d jerks back in %d frames)" % [swung, back, drawn.size()])
+	check(worst[0] < 0.5, "and the friend's ropes stay on its toys (%.2f px off at most)" % worst[0])
+	check(snaps > 0 and link_bytes / snaps <= 24, "links that only move with their toys cost (next to) nothing: %d bytes a snapshot" % (link_bytes / maxi(1, snaps)))
+	var fl: Variant = null
+	for l: Dictionary in fw.link_view.remote_links:
+		if l.k == "wire":
+			fl = l
+	check(fl is Dictionary and bool(fl.on), "a wire with power on it shows it on the friend's screen")
+	# the slack rope hangs still; a link before it in the list goes: it keeps its own sag
+	var lv := fw.link_view as LinkView
+	var slack: Dictionary = lv.remote_links[lv.remote_links.size() - 1]
+	var key := -int(slack.get("id", 0))
+	await wait_for(func(): return lv._sag.has(key) and absf(float(lv._sag[key][1])) < 1.0, 2.0)
+	var sag_before: float = float(lv._sag[key][0]) if lv._sag.has(key) else -1.0
+	hw.links[0].destroy()
+	hw.links = hw.links.filter(func(l): return not l.broken)
+	check(await wait_for(func(): return lv.remote_links.size() == n_links - 1, 2.0), "a link taken away goes from the friend's screen too")
+	await wait_for(func(): return false, 0.1)
+	var sag_after: float = float(lv._sag[key][0]) if lv._sag.has(key) else -1.0
+	check(sag_before > 20.0 and absf(sag_after - sag_before) < 1.0,
+		"and a slack rope keeps hanging the same (no snapping: sags %.1f px, then %.1f)" % [sag_before, sag_after])
+
+
+## The soldier's number in `w` (the one fighter there).
+func sol_uid(w: World) -> int:
+	var fs: Array = w.fighters()
+	return int(fs[0].uid) if not fs.is_empty() else 0
+
+
+## NetDelta: a row whose KEY field changed (its id belongs to something else
+## now) goes whole, even measured against an older snapshot (a ONCE field
+## still isn't sent again); a table with more fields than a 32-bit mask
+## holds packs and unpacks.
+func _delta_reused() -> bool:
+	var tables := [["t", PackedInt32Array([NetDelta.STR | NetDelta.KEY, NetDelta.V2, NetDelta.STR | NetDelta.ONCE])]]
+	var tx := NetDelta.Sender.new(tables)
+	var rx := NetDelta.Receiver.new(tables)
+	tx.push({"t": [[1, "ball", Vector2(5, 0), "a"], [2, "block", Vector2(9, 0), "a"]]}, {})
+	var ok := rx.take(NetCommon.decode(tx.packet(-1)))
+	tx.push({"t": [[1, "kite", Vector2(5, 0), "a"], [2, "block", Vector2(9, 0), "b"]]}, {})
+	ok = ok and rx.take(NetCommon.decode(tx.packet(rx.last)))
+	var kinds := {}
+	for e: Array in rx.snapshot().t:
+		kinds[int(e[0])] = e[1] + e[3]
+	ok = ok and kinds == {1: "kitea", 2: "blocka"}
+	# lost on the way: measured against the older one, still right
+	tx.push({"t": [[1, "boat", Vector2(5, 0), "a"], [2, "block", Vector2(9, 0), "b"]]}, {})
+	tx.packet(rx.last)
+	tx.push({"t": [[1, "boat", Vector2(5, 0), "a"], [2, "drum", Vector2(9, 0), "b"]]}, {})
+	ok = ok and rx.take(NetCommon.decode(tx.packet(rx.last)))
+	kinds.clear()
+	for e: Array in rx.snapshot().t:
+		kinds[int(e[0])] = e[1] + e[3]
+	ok = ok and kinds == {1: "boata", 2: "drumb"}
+	# 40 fields (a mask too big for 32 bits): the last one changing on its own
+	var wide := PackedInt32Array()
+	for i in 40:
+		wide.append(NetDelta.FIX16)
+	var wt := NetDelta.Sender.new([["w", wide]])
+	var wr := NetDelta.Receiver.new([["w", wide]])
+	var row: Array = [3]
+	for i in 40:
+		row.append(float(i))
+	wt.push({"w": [row]}, {})
+	ok = ok and wr.take(NetCommon.decode(wt.packet(-1)))
+	var row2 := row.duplicate()
+	row2[40] = 77.0
+	wt.push({"w": [row2]}, {})
+	ok = ok and wr.take(NetCommon.decode(wt.packet(wr.last)))
+	var got: Array = wr.snapshot().w[0]
+	return ok and is_equal_approx(float(got[40]), 77.0) and is_equal_approx(float(got[39]), 38.0)
 
 
 ## True if a message with `txt` in it has popped up on `g`'s screen.

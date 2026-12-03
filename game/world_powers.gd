@@ -98,7 +98,8 @@ static func zap_area(world: World, c: Vector2, rad: float, from: Wiggly) -> void
 
 
 ## A zap that reaches a pond runs through all of it: everyone and everything
-## in the water gets it (up to the knees counts).
+## in the water gets it (paddling counts), but not what's up on dry land in
+## the middle of it (the Splash Lagoon's island) or right by it.
 static func _zap_water(world: World, c: Vector2, rad: float, from, zapped: Array) -> void:
 	for i in world.water.size():
 		if i < world.liquid_kinds.size() and String(world.liquid_kinds[i]) != "water":
@@ -107,9 +108,8 @@ static func _zap_water(world: World, c: Vector2, rad: float, from, zapped: Array
 		var near := Vector2(clampf(c.x, r.position.x, r.end.x), clampf(c.y, r.position.y, r.end.y))
 		if near.distance_to(c) > rad:
 			continue
-		var pool := r.grow_individual(0.0, 50.0, 0.0, 0.0)
 		for t in world.all_things():
-			if t == from or not pool.has_point(world._pos_of(t)):
+			if t == from or not r.has_point(_low_point(t) - Vector2(0.0, 2.0)):
 				continue
 			if t is Fighter:
 				if t.alive() and t.frozen_t <= 0.0 and not zapped.has(t):
@@ -121,6 +121,24 @@ static func _zap_water(world: World, c: Vector2, rad: float, from, zapped: Array
 				t.zap_power = 3.0
 				t.electric = 1.0
 		world.fx_event("zap_pool", {"p": near, "x0": r.position.x, "x1": r.end.x, "y": r.position.y})
+
+
+## The bottom of `t` (feet, or the lowest part): it's in the water when this is.
+static func _low_point(t) -> Vector2:
+	if t is Fighter:
+		var f := t as Fighter
+		if f.state == "stand" or f.puppet:
+			return f.center() + Vector2(0.0, f.half_size().y)
+		var low := f.center()
+		for b in f.all_bodies():
+			low.y = maxf(low.y, (b as Node2D).global_position.y)
+		return low
+	if t is Wiggly:
+		return (t as Wiggly).com + Vector2(0.0, (t as Wiggly).radius() * 0.8)
+	if t is Toy:
+		var he: Vector2 = (t as Toy).half_extents()
+		return (t as Toy).global_position + Vector2(0.0, minf(he.x, he.y))
+	return Vector2.INF
 
 
 ## ...and along metal: from the metal toys it hit to every metal toy touching

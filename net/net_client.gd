@@ -13,6 +13,7 @@ var _cur_t := 0.0
 var _hello_t := 0.0
 var _gave_up := false
 var _rx := NetDelta.Receiver.new(NetCommon.TABLES)   # rebuilds whole snapshots from the host's changes
+var _clock := NetHost.RealClock.new()
 
 
 func connect_to(ip: String) -> void:
@@ -91,10 +92,12 @@ func _process(dt: float) -> void:
 	if mp == null:
 		return
 	mp.poll()
-	NetCommon.interpolate(game.world, dt)
+	# (snapshots come in real time, slow motion or not: see NetHost.RealClock)
+	var real_dt := _clock.step()
+	NetCommon.interpolate(game.world, dt, real_dt)
 	if not connected:
 		return
-	_cur_t -= dt
+	_cur_t -= real_dt
 	if _cur_t <= 0.0:
 		_cur_t = 1.0 / 15.0
 		_send({"m": "cur", "p": game.local_pos()}, false)

@@ -715,7 +715,13 @@ func _review_fixes() -> void:
 	down.ragdoll(Vector2.ZERO)
 	await frames(60)
 	var hp0 := down.hp
-	var steel := w.spawn_toy("steel_ball", down.center() + Vector2(-160, -160))
+	# (the dropped rifle sometimes lands leaning on them, and the ball hit
+	# that instead: take it away)
+	for th in w.all_things():
+		if th is Toy:
+			w.remove(th.uid, false)
+	var chest: Vector2 = (down.parts["torso"] as FighterPart).global_position
+	var steel := w.spawn_toy("steel_ball", chest + Vector2(-130, -130))
 	steel.set_size(2.0)
 	steel.gravity_scale = 0.0
 	steel.linear_velocity = Vector2(850, 850)
@@ -882,6 +888,60 @@ func _combos() -> void:
 	for i in 10:
 		Combat.shoot(w, gunman, gunman.center() + Vector2(20, -20), (jedi.center() - gunman.center() - Vector2(20, -20)).angle(), 900.0, 10.0, 60.0)
 	check(int(events.get("deflect", 0)) == 0, "but not from behind")
+	# a batted-away shot is the swordsman's: it hits the shooter's teammate in
+	# the way (it used to fly through them), and a knock-out is the swordsman's
+	await fresh()
+	w.battle_on = false
+	var jedi2 := dummy("knight", 0, "blue")
+	jedi2.equip(w.spawn_toy("laser_sword", jedi2.center()))
+	jedi2.facing = -1.0
+	var shooter := dummy("soldier", -500, "red")
+	var buddy := dummy("soldier", -250, "red")
+	buddy.max_hp = 100.0
+	buddy.hp = 15.0
+	await frames(40)
+	seed(5)
+	for i in 40:
+		if not buddy.alive():
+			break
+		Combat.shoot(w, shooter, shooter.center() + Vector2(20, -20), (jedi2.center() - shooter.center() - Vector2(20, -20)).angle(), 900.0, 10.0, 60.0)
+	check(not buddy.alive() and jedi2.kos == 1 and shooter.kos == 0, "a bullet a laser sword bats back hits the shooter's teammate, and the knock-out is the swordsman's (swordsman %d, shooter %d)" % [jedi2.kos, shooter.kos])
+
+	# Splash Lagoon: a zap in the sea gets whoever's paddling, not who's up on the island
+	w.load_world("lagoon", false)
+	await fresh()
+	w.battle_on = false
+	var paddler := dummy("stick", 190, "red", 150.0)     # (the sea floor slopes down from x 100: knee-deep here)
+	var islander := dummy("stick", 1350, "red", 150.0)    # (the island's top is out of the water from x 1178 to 1522)
+	var hen := dummy("chicken", 1490, "wild", 200.0)
+	var jelly := w.spawn_wiggly("bloop", Vector2(1210, 220))
+	jelly.player_id = 99
+	await frames(120)
+	var sea := w.spawn_wiggly("zappy", Vector2(700, 300))
+	sea.player_id = 99
+	await frames(5)
+	WorldPowers.zap_area(w, Vector2(700, 340), 120.0, sea)
+	check(paddler.stun_t > 0.0 and paddler.wet > 0.5, "a zap in the sea runs through the water to someone paddling far away")
+	check(islander.stun_t <= 0.0 and hen.stun_t <= 0.0 and hen.wet <= 0.0 and jelly.electric <= 0.0, "but not to anyone up on the island (stick %.1f s, chicken %.1f s, Bloop %.1f)" % [islander.stun_t, hen.stun_t, jelly.electric])
+	w.load_world("canvas", false)
+
+	# (the reviewer thought a knocked-over fighter dropped onto a Bloop never
+	# bounced: it does, through its ragdoll's own bumps, see Fighter.on_part_impact)
+	await fresh()
+	w.battle_on = false
+	var bloop2 := w.spawn_wiggly("bloop", Vector2(0, 230))
+	bloop2.player_id = 99
+	await frames(90)
+	var limp := dummy("soldier", bloop2.com.x, "red", -250.0)
+	await frames(2)
+	limp.ragdoll()
+	events.erase("boing")
+	var top2 := INF
+	for i in 240:
+		await get_tree().physics_frame
+		if int(events.get("boing", 0)) > 0:
+			top2 = minf(top2, limp.center().y)
+	check(top2 < bloop2.com.y - 250.0, "a knocked-over fighter dropped onto a Bloop bounces too (up to %.0f px above it)" % (bloop2.com.y - top2))
 
 
 func _juice() -> void:

@@ -1,11 +1,12 @@
 extends TestBase
 ## 👥 How many bytes a second the host sends a friend over Wi-Fi, in a big
-## 3D battle (the 150-fighter Huge Battle) and a big 2D one (120 fighters).
+## 3D battle (the 150-fighter Huge Battle), a big 2D one (120 fighters) and
+## a 2D playground of things swinging on ropes and springs (52 links).
 ## It counts what ENet really sends (headers, pieces of big packets and
 ## resends too), and also works it out for the full 20 snapshots a second
 ## (a busy computer makes fewer). --prof times each step of a snapshot and
 ## says what's in one. Not part of the suite.
-##   godot --headless --path . -- --test=netbench [--secs=10] [--only=3d|2d] [--prof]
+##   godot --headless --path . -- --test=netbench [--secs=10] [--only=3d|2d|ropes] [--prof]   (2d: both 2D ones)
 
 var secs := 10.0
 
@@ -34,10 +35,12 @@ func _ready() -> void:
 			secs = float(a.substr(7))
 		elif a.begins_with("--only="):
 			only = a.substr(7)
-	if only != "2d":
+	if only == "" or only == "3d":
 		await _bench3d()
-	if only != "3d":
+	if only == "" or only == "2d":
 		await _bench2d()
+	if only == "" or only == "2d" or only == "ropes":
+		await _bench_ropes()
 	finish()
 
 
@@ -127,6 +130,48 @@ func _bench2d() -> void:
 			states[f.state] = int(states.get(f.state, 0)) + 1
 		print("  2D fighters: %s" % states)
 		await _prof("2D", func() -> Array: return NetCommon.delta_state(NetCommon.snapshot(host)), NetCommon.TABLES,
+			func(rx: NetDelta.Receiver) -> void: NetCommon.apply_snapshot(friend, NetCommon.from_delta(rx)))
+	friend.leave()
+	host.leave()
+	await wait(0.3)
+
+
+## 🪢 A playground full of swinging and bouncing things on ropes and springs
+## (and some wires with power on them): what links cost when they move.
+func _bench_ropes() -> void:
+	var host := Game.new()
+	add_child(host)
+	host.begin({"world": "canvas", "mode": "host"})
+	var w := host.world
+	for i in 40:
+		var x := -1100.0 + i * 55.0
+		var top := w.spawn_toy("wood_block", Vector2(x, -500.0))
+		top.nailed = true
+		top.update_freeze()
+		if i % 4 == 3:
+			var box := w.spawn_toy("wood_block", Vector2(x, -330.0))
+			w.add_link("spring", top, box, top.global_position, box.global_position)
+		else:
+			# a pendulum: let go off to one side, so it swings
+			var ball := w.spawn_toy("bowling_ball" if i % 2 == 0 else "beach_ball", Vector2(x + 140.0, -380.0))
+			w.add_link("rope", top, ball, top.global_position, ball.global_position)
+	for i in 6:
+		var bat := w.spawn_toy("battery", Vector2(-600.0 + i * 200.0, 300.0))
+		var sw := w.spawn_toy("switch", Vector2(-540.0 + i * 200.0, 300.0))
+		var lamp := w.spawn_toy("lamp", Vector2(-480.0 + i * 200.0, 300.0))
+		w.add_link("wire", bat, sw, bat.global_position, sw.global_position)
+		w.add_link("wire", sw, lamp, sw.global_position, lamp.global_position)
+	var friend := Game.new()
+	add_child(friend)
+	friend.begin({"world": "meadow", "mode": "client", "ip": "127.0.0.1"})
+	await wait_for(func(): return friend.net.mp != null, 5.0)
+	count_snaps(friend.net.mp)
+	await wait_for(func(): return friend.world.link_view.remote_links.size() == w.links.size(), 10.0)
+	print("2D ropes: %d links, %d toys (the friend sees %d links)" % [w.links.size(), w.things.size(), friend.world.link_view.remote_links.size()])
+	var conn: ENetConnection = host.net.peer.host
+	await _report("2D ropes swinging", conn, secs * 0.5)
+	if OS.get_cmdline_user_args().has("--prof"):
+		await _prof("2D ropes", func() -> Array: return NetCommon.delta_state(NetCommon.snapshot(host)), NetCommon.TABLES,
 			func(rx: NetDelta.Receiver) -> void: NetCommon.apply_snapshot(friend, NetCommon.from_delta(rx)))
 	friend.leave()
 	host.leave()

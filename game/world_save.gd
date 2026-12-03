@@ -91,6 +91,7 @@ static func serialize(world: World) -> Dictionary:
 			continue
 		ls.append({"k": l.kind, "a": l.uid_a, "ai": l.a.index if l.a is JellyPoint else -1, "b": l.uid_b,
 			"bi": l.b.index if l.b is JellyPoint else -1, "la": [l.la.x, l.la.y], "lb": [l.lb.x, l.lb.y], "rest": l.rest})
+	ls.append_array(world.links_due())   # (just restored: its links are back a physics step later)
 	return {"v": 2, "world": world.world_id, "gravity": world.gravity_id, "night": world.night, "next_uid": world.next_uid, "toys": ts, "wigglies": ws, "links": ls,
 		"fighters": fs, "platforms": ps, "liquids": lq, "battle": world.battle_on}
 

@@ -1,6 +1,7 @@
 class_name FighterRagdoll
 ## A fighter's ragdoll, for Fighter: building its jointed parts from the
-## standing pose, popping it back out of the ground, and lying still once
+## standing pose (and moving glue and ropes over to it, and back when it gets
+## up), popping it back out of the ground, and lying still once
 ## knocked out: still lying on something?, knocked while lying there, waking
 ## up. (Keeping the joints together and noticing it has stopped are
 ## Fighter._solve_limits and _rest_check: they run every physics step.)
@@ -133,12 +134,56 @@ static func _join(f: Fighter, a: String, b: String, at: Vector2, lo: float, hi: 
 	j.node_a = j.get_path_to(pa)
 	j.node_b = j.get_path_to(pb)
 	f.pins.append(j)
-	var ref := pb.rotation - pa.rotation
+	# The limits go from the straight standing pose (every part upright, in
+	# line with the one it hangs from), not from how we stood when we fell:
+	# a ragdoll made mid-stride or mid-swing used to keep its knees bent the
+	# wrong way and its arms twisted round for good.
 	if f.facing < 0.0:
 		var t2 := lo
 		lo = -hi
 		hi = -t2
-	f.limits.append([pa, pb, ref + lo, ref + hi, pa.to_local(at), pb.to_local(at)])
+	f.limits.append([pa, pb, lo, hi, pa.to_local(at), pb.to_local(at)])
+
+
+## Glue, hinges, ropes, springs and wires tied to us stay on when we fall
+## over or get back up (Fighter.ragdoll and stand_up swap our bodies): each
+## end on one of the `old` bodies (about to go) moves to the new body nearest
+## that spot. Glue and hinges keep the very spot and get new pins, so what's
+## stuck on stays put; ropes, springs and wires move onto the body itself.
+static func carry_links(f: Fighter, old: Array) -> void:
+	if old.is_empty():
+		return
+	for l: Link in f.world.links:
+		if not l.valid():
+			continue
+		var on_a := old.has(l.a)
+		if not on_a and not old.has(l.b):
+			continue
+		var p: Vector2 = l.world_a() if on_a else l.world_b()
+		var nb := f.body_near(p) as FighterPart
+		if nb == null:
+			continue
+		var pinned := l.kind == "glue" or l.kind == "hinge"
+		var at := nb.to_local(p) if pinned else _onto(nb, nb.to_local(p))
+		if on_a:
+			l.a = nb
+			l.la = at
+		else:
+			l.b = nb
+			l.lb = at
+		if pinned:
+			for j in l.pins:
+				if is_instance_valid(j):
+					j.queue_free()
+			l.pins.clear()
+			l.build(f.world.pin_parent)
+
+
+## `local` (a spot in part `p`'s own space) moved onto the part itself.
+static func _onto(p: FighterPart, local: Vector2) -> Vector2:
+	if p.round_part:
+		return local.limit_length(p.half.x)
+	return local.clamp(-p.half, p.half)
 
 
 static func _no_self_collide(f: Fighter) -> void:

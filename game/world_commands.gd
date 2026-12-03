@@ -96,9 +96,11 @@ static func apply(world: World, pid: int, c: Dictionary) -> void:
 				WorldSave.push_undo(world)
 				WorldTerrain.remove_platform_group(world, g)
 		"detonate":
-			for o in world.toys():
-				if o.id == "c4":
-					ToyLogic.trigger(world, o)
+			var c4s: Array = world.toys().filter(func(o): return o.id == "c4")
+			if not c4s.is_empty():
+				WorldSave.push_undo(world)
+			for o in c4s:
+				ToyLogic.trigger(world, o)
 		"link":
 			var a := WorldLinks.resolve_body(world, int(c.get("a", -1)), int(c.get("ai", -1)), Vector2(c.ax, c.ay))
 			var b := WorldLinks.resolve_body(world, int(c.get("b", -1)), int(c.get("bi", -1)), Vector2(c.bx, c.by))
@@ -142,19 +144,31 @@ static func apply(world: World, pid: int, c: Dictionary) -> void:
 			elif t is Toy:
 				t.set_size(float(c.get("s", 1.0)))
 			elif t is Wiggly:
+				var uid: int = t.uid
+				var last := world.next_uid
 				WorldPowers.resize_wiggly(world, t, float(c.get("s", 1.0)))
+				# the new one takes the old one's number (like a fighter: see
+				# World.resize_fighter), so it stays selected and played as
+				var nw = world.things.get(world.next_uid) if world.next_uid > last else null
+				if nw is Wiggly and nw.uid != uid and not world.things.has(uid):
+					world.renumber(nw, uid)
 		"flip":
+			if t is Toy or t is Fighter:
+				WorldSave.push_undo(world, "flip %d" % t.uid)
 			if t is Toy:
 				t.set_facing(-t.facing)
 			elif t is Fighter:
 				t.facing = -t.facing
 		"nail":
 			if t is Toy and not t.extra.has("held_by"):
+				WorldSave.push_undo(world, "nail %d" % t.uid)
 				t.nailed = not t.nailed
 				t.update_freeze()
 				world.fx_event("nail", {"p": t.global_position, "on": t.nailed})
 		"rotate":
 			if t is Toy:
+				# (Q / E held down turns it a little at a time: all one step to undo)
+				WorldSave.push_undo(world, "rotate %d" % t.uid)
 				if t.freeze or world.paused:
 					t.rotation += float(c.get("d", 0.0)) * 0.12
 				else:
@@ -190,6 +204,8 @@ static func apply(world: World, pid: int, c: Dictionary) -> void:
 						f.want_attack = bool(c.attack)
 					if c.has("ax"):
 						f.aim_point = Vector2(c.ax, c.ay)
+					if c.has("fly"):
+						f.fly_input = clampf(float(c.fly), -1.0, 1.0)   # (a played pterodactyl: W/S)
 		"magic":
 			WorldSave.push_undo(world)
 			WorldMagic.cast(world, String(c.get("id", "")))

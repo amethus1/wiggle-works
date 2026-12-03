@@ -279,13 +279,16 @@ static func _beast_body(f, ci: CanvasItem, d: Dictionary, b: Vector2, legs: floa
 		var knee := (hip + foot) * 0.5 + Vector2((-1.0 if biped else 1.0) * legs * 0.12, 0)
 		var lc := dark.darkened(0.15) if far else dark
 		_line(ci, [hip, knee, foot], lc, lw)
+	# knocked out: the wings lie spread out and the tail stops wagging (f.t
+	# keeps going for the KO stars, here and on a friend's screen)
+	var ko := _knocked_out(f)
 	if d.get("wings", false):
-		var flap := sin(f.t * 10.0) * 0.6
+		var flap := wing_flap(f)
 		for sgn in [1.0, -1.0]:
 			var tip := Vector2(-b.x * 0.2, -b.y * 0.2) + Vector2(cos(-PI * 0.5 + flap * sgn), sin(-PI * 0.5 + flap * sgn)) * b.x * 1.4
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(-b.x * 0.3, 0), Vector2(b.x * 0.3, -b.y * 0.1), tip]), col.darkened(0.15 if sgn > 0 else 0.3))
 	if with_tail:
-		_tail(ci, d, float(d.tail) * s, b, col, false, f.t, moving)
+		_tail(ci, d, float(d.tail) * s, b, col, false, 0.0 if ko else f.t, moving)
 	# body
 	var bp := Art.ellipse(Vector2.ZERO, b.x * 0.5, b.y * 0.5, 28)
 	ci.draw_colored_polygon(bp, col)
@@ -316,6 +319,17 @@ static func _beast_body(f, ci: CanvasItem, d: Dictionary, b: Vector2, legs: floa
 	if f.swing > 0.0:
 		bite = sin((1.0 - f.swing / maxf(0.01, f._swing_time())) * PI) * 0.7
 	_beast_head_at(f, ci, d, hpos, hr, col, bite)
+
+
+## Knocked out (here, or on the host when this is a friend's copy)?
+static func _knocked_out(f) -> bool:
+	return (String(f.net.get("st", "stand")) if f.puppet else String(f.state)) == "dead"
+
+
+## How far a winged beast's wings are flapped up or down right now. Knocked
+## out they lie spread out still.
+static func wing_flap(f) -> float:
+	return 1.1 if _knocked_out(f) else sin(f.t * 10.0) * 0.6
 
 
 static func _beast_head_at(f, ci: CanvasItem, d: Dictionary, at: Vector2, hr: float, col: Color, bite: float) -> void:

@@ -41,14 +41,17 @@ static func shoot(w: World, shooter, from: Vector2, ang: float, rng: float, dmg:
 			exclude.append(col.get_rid())   # don't shoot your own team
 			continue
 		if col is FighterPart and col.fighter and not bounced and col.fighter.deflects(start):
-			# PING! a laser sword bats it back the way it came (it can hit the shooter)
+			# PING! a laser sword bats it back the way it came (it can hit the
+			# shooter). From here on it's the swordsman's shot: it passes their
+			# own team and hits the shooter's, and a knock-out is theirs.
 			w.fx_event("tracer", {"a": start, "b": end, "laser": laser})
 			w.fx_event("deflect", {"p": end})
 			bounced = true
+			shooter = col.fighter
 			dir = (-dir).rotated(randf_range(-0.3, 0.3))
 			start = end
 			to = start + dir * rng * 0.7
-			exclude = bodies_of(col.fighter)
+			exclude = bodies_of(shooter)
 			end = to
 			continue
 		if col is FighterPart and col.fighter:

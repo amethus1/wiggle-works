@@ -65,6 +65,8 @@ var wind_dir := 1.0
 var booms := 0
 var _undo: Array = []
 var _undo_key := ""            # the last small change saved for undo (see push_undo)
+var _cleared := 0              # times the playground was emptied (see restore)
+var _links_due: Array = []     # a restored playground's links, the physics step before they're back
 var _undo_at := 0
 var _sticker_t := 0.0
 var _ball_rain := 0
@@ -618,6 +620,8 @@ func remove(uid: int, effect := true) -> void:
 
 
 func _clear_all() -> void:
+	_cleared += 1    # (a restore still waiting to put its links back mustn't now: see restore)
+	_links_due = []
 	for uid in things.keys():
 		var t = things[uid]
 		if t is Wiggly or t is Fighter:
@@ -983,18 +987,42 @@ func on_fighter_ko(_f: Fighter) -> void:
 	_battle_t = 0.0
 
 
+## Grows or shrinks a fighter: a new body of the new size takes its place
+## under the same number, so it stays selected, whoever plays as it carries on,
+## and a friend's copy over Wi-Fi follows. It keeps its health (the same share
+## of its new, bigger or smaller, most), armor, weapon, paint and knock-outs,
+## and which way it faces. (Its glue and ropes come off, as when it's erased.)
 func resize_fighter(f: Fighter, s: float) -> void:
 	var base := float(f.def.get("scale", 1.0))
 	var ns := clampf(s / base, 0.5, 2.5)
 	var nf := spawn_fighter(f.type, f.center(), f.team, f.pers, ns, false)
 	if nf == null:
 		return
+	var uid := f.uid
+	var share := clampf(f.hp / maxf(1.0, f.max_hp), 0.0, 1.0) if f.alive() else 0.0
 	nf.paint = f.paint
-	if f.weapon_toy and is_instance_valid(f.weapon_toy):
-		var wt := f.weapon_toy
+	nf.facing = f.facing
+	nf.home = f.home
+	nf.armor = f.armor
+	nf.helmet = f.helmet
+	nf.body_armor = f.body_armor
+	nf.shield = f.shield
+	nf.kos = f.kos
+	nf.player_id = f.player_id
+	nf.wet = f.wet
+	nf.weapon_id = f.weapon_id
+	var wt: Toy = f.weapon_toy if f.weapon_toy and is_instance_valid(f.weapon_toy) else null
+	if wt:
 		f._drop_weapon(Vector2.ZERO)
-		nf.equip(wt)
-	remove(f.uid, false)
+	remove(uid, false)
+	renumber(nf, uid)
+	if wt:
+		nf.equip(wt)      # (after taking the number: the weapon remembers who holds it)
+	if share > 0.0:
+		nf.hp = maxf(1.0, nf.max_hp * share)
+	else:
+		nf.hp = 0.0
+		nf._ko(Vector2.ZERO, null)   # knocked out stays knocked out
 
 
 # ---------------------------------------------------------------- cleanup
@@ -1011,7 +1039,10 @@ func _cleanup() -> void:
 			# the ground a little jumps about; an eighth of everything each
 			# step, as the check isn't free, but every step for anything
 			# heading down fast, which could sink through between two looks.)
-			if ((tick + t.uid) % 8 == 0 or _sinking_fast(t)) and not puppet and in_ground(p - Vector2(0.0, BURIED)):
+			# The middle itself has to be in the ground too: something just
+			# under a shelf or a catwalk has ground BURIED px above its middle
+			# as well, and a block thrown up into one got popped out on top.
+			if ((tick + t.uid) % 8 == 0 or _sinking_fast(t)) and not puppet and in_ground(p) and in_ground(p - Vector2(0.0, BURIED)):
 				_unbury(t)
 			continue
 		flung += 1
@@ -1067,9 +1098,23 @@ func serialize() -> Dictionary:
 
 
 ## Loads serialize()'s data. The links between things go back a physics step
-## later, once the things they join are there.
+## later, once the things they join are there. If the playground is cleared
+## again before then (↩️ undo pressed twice quickly, a load, a new world), the
+## newer one wins and these links don't come back on top of it.
 func restore(d: Dictionary) -> void:
 	WorldSave.restore(self, d)
+	var mine := _cleared
+	var due: Array = d.get("links", [])
+	_links_due = due
 	await get_tree().physics_frame
+	if mine != _cleared:
+		return
+	_links_due = []
 	WorldSave.restore_links(self, d)
+
+
+## The links of a playground just restored that aren't back yet (they're
+## saved with it if it's saved again straight away: see WorldSave.serialize).
+func links_due() -> Array:
+	return _links_due
 

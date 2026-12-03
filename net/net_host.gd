@@ -21,6 +21,7 @@ var bytes_out := 0           # bytes sent to friends (for tests)
 var my_cursor := Vector2.ZERO
 var my_emote := -1
 var my_emote_t := 0.0
+var _clock := RealClock.new()
 
 
 func open(bind := "") -> bool:
@@ -93,10 +94,13 @@ func players_snapshot() -> Array:
 	return out
 
 
-func _process(dt: float) -> void:
+func _process(_dt: float) -> void:
 	if mp == null:
 		return
 	mp.poll()
+	# (real seconds: in slow motion the game's own time goes slower, but
+	# friends still need 20 snapshots a real second to see it move smoothly)
+	var dt := _clock.step()
 	my_cursor = game.local_pos()
 	# the beacon: once a second, and straight away when the world or the number of players changes
 	_beacon_t -= dt
@@ -114,7 +118,7 @@ func _process(dt: float) -> void:
 		_fx = []
 	_snap_t -= dt
 	if _snap_t <= 0.0:
-		_snap_t = 1.0 / NetCommon.SNAP_HZ
+		_snap_t = maxf(0.0, _snap_t + 1.0 / NetCommon.SNAP_HZ)   # (20 a second on average: a frame's leftover counts)
 		var ds := NetCommon.delta_state(NetCommon.snapshot(game))
 		_tx.push(ds[0], ds[1])
 		for id in friends:
@@ -283,3 +287,15 @@ static func _known_team(t: String, blank_ok: bool) -> bool:
 
 static func _known_pers(p: String, blank_ok: bool) -> bool:
 	return (blank_ok and p == "") or Catalog.PERS.has(p)
+
+
+## Real seconds between calls to step(), whatever Engine.time_scale is (the
+## time `_process` gets is the game's, slowed down in slow motion).
+class RealClock extends RefCounted:
+	var _last := -1
+
+	func step() -> float:
+		var now := Time.get_ticks_usec()
+		var d := 0.0 if _last < 0 else (now - _last) / 1000000.0
+		_last = now
+		return clampf(d, 0.0, 0.25)

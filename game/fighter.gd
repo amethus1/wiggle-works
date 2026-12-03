@@ -87,6 +87,7 @@ var mood := "calm"              # calm angry scared hurt ko
 var t := 0.0
 var player_id := -1
 var move_input := 0.0
+var fly_input := 0.0            # played flyers: up (1) or down (-1), from W/S
 var want_jump := false
 var want_attack := false
 var aim_point := Vector2.ZERO
@@ -385,7 +386,9 @@ func ragdoll(impulse := Vector2.ZERO, soft := false) -> void:
 	var v := body.linear_velocity if is_instance_valid(body) else Vector2.ZERO
 	var held := weapon_toy
 	_drop_weapon(v + impulse * 0.6)
+	var old: Array = []
 	if is_instance_valid(body):
+		old.append(body)
 		body.queue_free()
 	body = null
 	if beast:
@@ -399,6 +402,7 @@ func ragdoll(impulse := Vector2.ZERO, soft := false) -> void:
 		for p in parts.values():
 			held.add_collision_exception_with(p)
 	state = "ragdoll" if hp > 0.0 else "dead"
+	FighterRagdoll.carry_links(self, old)   # (balloons, ropes and glue stay on)
 	down_t = 0.0
 	swing = 0.0
 	hit_t = 0.0
@@ -472,11 +476,13 @@ func stand_up() -> void:
 			j.queue_free()
 	pins.clear()
 	limits.clear()
-	for p in parts.values():
+	var old: Array = parts.values()
+	for p in old:
 		if is_instance_valid(p):
 			p.queue_free()
 	parts.clear()
 	make_standing(c + Vector2(0, -10), v * 0.3)
+	FighterRagdoll.carry_links(self, old)   # (balloons, ropes and glue stay on)
 	_soft = false
 	_pickup_near(160.0)
 	world.fx_event("getup", {"p": c})
@@ -573,13 +579,25 @@ func _pickup_near(r: float) -> void:
 	for t2 in world.toys():
 		if t2.def.has("weapon") and not t2.extra.has("held_by"):
 			var d: float = t2.global_position.distance_to(center())
-			if d < bd and (weapon_id == "" or t2.id == weapon_id or int(t2.get_meta("dropped_by", -1)) == uid):
+			if d < bd and (weapon_id == "" or t2.id == weapon_id or int(t2.get_meta("dropped_by", -1)) == uid) and _loose(t2):
 				bd = d
 				best = t2
 	if best:
 		equip(best)
 	elif weapon_id != "" and weapon_toy == null:
 		weapon_id = ""   # lost it
+
+
+## A weapon lying about that's free to pick up: not nailed down, frozen in
+## ice or floating off in a bubble, not glued, roped or wired to anything,
+## and nobody's dragging it about.
+func _loose(t2: Toy) -> bool:
+	if t2.freeze or t2.nailed or t2.frozen_t > 0.0 or t2.bubble_t > 0.0 or not world.links_of(t2.uid).is_empty():
+		return false
+	for g in world.grabs.values():
+		if int(g.uid) == t2.uid:
+			return false
+	return true
 
 
 func _hand_world() -> Vector2:
@@ -1109,9 +1127,17 @@ func _step(dt: float) -> void:
 		FighterAI.carry(self, dt)
 	if weapon_toy and is_instance_valid(weapon_toy):
 		var hand := _hand_world()
-		var rot := aim if _wtype() in ["gun", "launcher", "flame"] else (aim if swing <= 0.0 else aim + (PI * 0.5 - _swing_angle()) * facing)
-		var flip := 1.0 if cos(rot) >= 0.0 else -1.0
-		weapon_toy.set_facing(flip)
+		var rot := aim
+		var flip := 1.0 if cos(aim) >= 0.0 else -1.0
+		if swing > 0.0 and _wtype() == "melee":
+			# a blade swings round with the arm, over the top from behind to the
+			# front (see pose), pointing on along the forearm, and keeps the
+			# same side up all the way round
+			var a := _swing_angle() + 0.25
+			rot = a if facing > 0.0 else PI - a
+			flip = facing
+		if weapon_toy.facing != flip:
+			weapon_toy.set_facing(flip)   # (it redraws: only when it turns round)
 		var xf := Transform2D(rot if flip > 0.0 else rot + PI, hand)
 		weapon_toy.global_transform = xf
 		PhysicsServer2D.body_set_state(weapon_toy.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, xf)
@@ -1261,6 +1287,8 @@ func _locomote(dt: float) -> void:
 		var want := Vector2(move * speed, 0) + wind
 		if carrying != null:
 			want = Vector2(facing * speed * 0.5, -260.0) + wind   # off up into the sky with them
+		elif player_id >= 0:
+			want.y = -fly_input * speed * 0.8 + wind.y   # W/S fly up and down (and it hovers in between)
 		elif target and is_instance_valid(target):
 			var dy: float = target.center().y - 60.0 - body.global_position.y
 			if absf(target.center().x - body.global_position.x) < 120.0:
@@ -1268,7 +1296,7 @@ func _locomote(dt: float) -> void:
 			want.y = clampf(dy * 2.0, -200.0, 260.0)
 		else:
 			want.y = clampf((home.y - 220.0 - body.global_position.y) * 1.5, -150.0, 150.0)
-		body.linear_velocity = v.lerp(want, minf(1.0, dt * 3.0))
+		body.linear_velocity = v.lerp(want, minf(1.0, dt * (6.0 if player_id >= 0 else 3.0)))   # (played: snappier)
 		walk += dt * 12.0
 		return
 	var accel := (1400.0 if grounded else 450.0) * dt
@@ -1277,8 +1305,10 @@ func _locomote(dt: float) -> void:
 	v.y += wind.y * dt * 3.0
 	body.linear_velocity = v
 	if absf(move) > 0.05:
-		facing = signf(move) if target == null or player_id >= 0 or pers == "coward" and mood == "scared" else facing
-		walk += dt * speed / (22.0 * size)
+		# (played by someone: we face the mouse, even walking backwards: see FighterAI.player)
+		if player_id < 0 and (target == null or pers == "coward" and mood == "scared"):
+			facing = signf(move)
+		walk += dt * speed / (22.0 * size) * signf(move) * facing   # (backing away, the legs step backwards)
 	else:
 		walk = lerpf(walk, roundf(walk / PI) * PI, dt * 6.0)
 	# Stuck? Judge by how far we actually got, not by speed: pushing a barrel or

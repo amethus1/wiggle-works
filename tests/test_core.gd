@@ -138,6 +138,16 @@ func _ready() -> void:
 	w.apply_command(0, {"cmd": "use", "uid": sw.uid})
 	await frames(4)
 	check(lamp.powered, "flipping the switch on lets power through")
+	w.apply_command(0, {"cmd": "use", "uid": sw.uid})
+	await frames(4)
+	check(not lamp.powered and lamp2.powered, "and flipping it off again cuts the power to what's behind it (not the lamp wired past it)")
+	var lone_sw := w.spawn_toy("switch", Vector2(200, 250))
+	var lone_lamp := w.spawn_toy("lamp", Vector2(300, 250))
+	w.add_link("wire", lone_sw, lone_lamp, lone_sw.global_position, lone_lamp.global_position)
+	for i in 2:
+		w.apply_command(0, {"cmd": "use", "uid": lone_sw.uid})
+		await frames(4)
+	check(not lone_lamp.powered, "a switch with no battery, turned on and off again, powers nothing")
 
 	print("booms")
 	w._clear_all()
@@ -302,10 +312,184 @@ func _ready() -> void:
 	await _small_undo()
 	print("ropes and straining Wigglies")
 	await _ropes_and_strain()
+	print("resizing")
+	await _resizing()
+	print("undo twice quickly")
+	await _undo_twice()
+	print("melting, zaps, ponds and weather")
+	await _melting_and_zaps()
+	await _ponds_and_weather()
 	print("💾 save slots")
 	await _save_slots()
 
 	finish()
+
+
+## 🔍 Resizing a fighter or a Wiggly keeps its number (so it stays selected and
+## played as), and a fighter its health (as a share), armor and weapon.
+func _resizing() -> void:
+	w.load_world("canvas", false)
+	var f := w.spawn_fighter("soldier", Vector2(0, 150), "red", "peaceful")
+	var post := w.spawn_toy("wood_block", Vector2(-200, 250))
+	await frames(30)
+	var uid := f.uid
+	var strays0 := _strays(w)   # (the brick _lists() gave another number is still lying about)
+	var old_id := f.get_instance_id()
+	var max0 := f.max_hp
+	f.hp = max0 * 0.5
+	f.armor = 0.5
+	f.body_armor = true
+	f.player_id = 0
+	w.add_link("rope", post, f.body_near(f.center()), post.global_position, f.center())
+	var gun := f.weapon_id
+	w._undo.clear()
+	w.apply_command(0, {"cmd": "resize", "uid": uid, "s": f.size * 1.4})
+	var big = w.things.get(uid)
+	check(big is Fighter and big.get_instance_id() != old_id and big.max_hp > max0 * 1.5, "a resized fighter keeps its number (selected and played as, over Wi-Fi too)")
+	if big is Fighter:
+		check(absf(big.hp / big.max_hp - 0.5) < 0.01, "and its health: half of its new, bigger most (%.0f of %.0f)" % [big.hp, big.max_hp])
+		check(is_equal_approx(big.armor, 0.5) and big.body_armor and big.helmet == "army", "and its armor")
+		check(big.player_id == 0 and gun != "" and big.weapon_id == gun and big.weapon_toy != null and int(big.weapon_toy.extra.get("held_by", -1)) == uid,
+			"and whoever plays as it, and its weapon (held under its number)")
+	check(WorldLinks.links_of(w, uid).is_empty(), "its rope comes off (none left pointing at its number)")
+	await frames(3)
+	check(_same_lists(w) and _strays(w) == strays0, "and nothing is left behind (%d strays)" % (_strays(w) - strays0))
+	w.apply_command(0, {"cmd": "resize", "uid": uid, "s": float(w.things.get(uid).size) * 1.2})
+	w.apply_command(0, {"cmd": "undo"})
+	await frames(3)
+	var back = w.things.get(uid)
+	check(back is Fighter and absf(back.max_hp - max0) < 1.0 and absf(back.hp - max0 * 0.5) < 1.0, "↩️ undo puts it back to its size and health (growing it twice in a row is one step)")
+	if back is Fighter:
+		back.hurt(99999.0)
+		await frames(2)
+		w.apply_command(0, {"cmd": "resize", "uid": uid, "s": back.size * 1.3})
+		await frames(2)
+		check(w.things.get(uid) is Fighter and not w.things.get(uid).alive(), "a knocked-out fighter stays knocked out when it's resized")
+	var jel := w.spawn_wiggly("bloop", Vector2(300, 150))
+	jel.player_id = 3
+	await frames(10)
+	var juid := jel.uid
+	w.apply_command(0, {"cmd": "resize", "uid": juid, "s": 1.5})
+	var jbig = w.things.get(juid)
+	check(jbig is Wiggly and is_equal_approx(jbig.size, 1.5) and jbig.player_id == 3, "a resized Wiggly keeps its number and whoever plays as it")
+	await frames(3)
+	check(_same_lists(w) and _strays(w) == strays0, "(and the lists match)")
+
+
+## ↩️ Undo pressed twice in the same moment goes back two steps (the links of
+## the step in between don't come back on top), and a playground saved right
+## after an undo keeps its links (they're back a physics step later).
+func _undo_twice() -> void:
+	w.load_world("canvas", false)
+	var strays0 := _strays(w)
+	var a := w.spawn_toy("wood_block", Vector2(-60, 250))
+	var b := w.spawn_toy("wood_block", Vector2(60, 250))
+	await frames(10)
+	w._undo.clear()
+	w.push_undo()
+	w.add_link("glue", a, b, a.global_position, b.global_position)
+	w.push_undo()
+	w.spawn_toy("beach_ball", Vector2(0, 0))
+	w.apply_command(0, {"cmd": "undo"})
+	check(w.serialize().links.size() == 1, "a playground saved straight after an undo keeps its glue")
+	w.apply_command(0, {"cmd": "undo"})
+	await frames(4)
+	check(w.links.is_empty() and w.toys().size() == 2, "↩️ undo twice in a row goes back two steps, without the glue from the step in between (%d links, %d toys)" % [w.links.size(), w.toys().size()])
+	await frames(4)
+	check(w.links.is_empty() and _strays(w) == strays0, "and it stays that way")
+
+
+## 🧪 An Acid Bomb melts toys on dry land (they fizz and shrink, then go);
+## ⚡ a Zappy zap rings bells and fires cannons like a wire does.
+func _melting_and_zaps() -> void:
+	w.load_world("canvas", false)
+	var near := w.spawn_toy("wood_block", Vector2(-70, 260))
+	var pinned := w.spawn_toy("wood_block", Vector2(70, 260))
+	var far := w.spawn_toy("wood_block", Vector2(700, 260))
+	var bomb := w.spawn_toy("acid_bomb", Vector2(0, 250))
+	await frames(30)
+	pinned.nailed = true
+	pinned.update_freeze()
+	var ids := [near.uid, pinned.uid, far.uid]
+	var s0 := near.size_scale
+	ToyLogic.trigger(w, bomb)
+	await frames(60)
+	check(w.things.has(ids[0]) and near.size_scale < s0 * 0.9, "🧪 a toy splashed by an Acid Bomb fizzes and shrinks (%.2f)" % (near.size_scale if is_instance_valid(near) else 0.0))
+	await frames(180)
+	check(not w.things.has(ids[0]), "then melts away, on dry land too")
+	check(w.things.has(ids[1]) and w.things.has(ids[2]), "but not a nailed one, or one out of reach")
+	w.load_world("canvas", false)
+	var bell := w.spawn_toy("bell", Vector2(-120, 260))
+	var cannon := w.spawn_toy("cannon", Vector2(120, 260))
+	await frames(30)
+	var heard := {"ding": 0, "cannon": 0}
+	var listen := func(n: String, _a: Dictionary) -> void:
+		if heard.has(n):
+			heard[n] += 1
+	w.fx.connect(listen)
+	w.zap_area(Vector2(0, 240), 300.0, null)
+	await frames(120)
+	w.fx.disconnect(listen)
+	check(heard.ding == 1 and heard.cannon >= 2, "⚡ a Zappy zap rings a bell once and fires a cannon while it lasts (%d dings, %d shots)" % [heard.ding, heard.cannon])
+
+
+## 🌊 Erasing the last pond takes its wavy surface with it; ❄️ snow keeps
+## falling in slow motion at 144 frames a second; 🧹 Effects.clear() takes the
+## lights, flash and shake too; 🏭 the far factories keep their heights as
+## the camera pans.
+func _ponds_and_weather() -> void:
+	w.load_world("canvas", false)
+	await frames(2)
+	w.apply_command(0, {"cmd": "spawn", "id": "lava_tub", "x": 0, "y": 300})
+	for i in 4:
+		await get_tree().process_frame
+	var surf: Node2D = w.water_view._surf
+	var draws := [0]
+	var count := func() -> void: draws[0] += 1
+	surf.draw.connect(count)
+	for i in 4:
+		await get_tree().process_frame
+	check(not w.water_shapes.is_empty() and draws[0] > 0, "(a lava tub's surface is drawn)")
+	w.apply_command(0, {"cmd": "clear"})
+	var at_clear: int = draws[0]
+	for i in 6:
+		await get_tree().process_frame
+	surf.draw.disconnect(count)
+	check(w.water_shapes.is_empty() and draws[0] > at_clear, "🌊 erasing the last pond redraws its surface away (%d redraws since)" % (draws[0] - at_clear))
+	var fx := Effects.new()
+	fx.world = w
+	add_child(fx)
+	await get_tree().process_frame
+	fx.weather.snow = 5.0
+	var made := 0
+	for i in 144:
+		var n0 := fx._n
+		fx._weather(0.3 / 144.0)   # one frame at 144 a second, in slow motion
+		made += fx._n - n0
+	fx.weather.clear()
+	check(made > 70, "❄️ snow keeps falling in slow motion at 144 frames a second (%d flakes in a second, ~90 expected)" % made)
+	fx.light(Vector2.ZERO, Color.ORANGE, 2.0, 1.0, 5.0)
+	var bulb: Node = fx._lights[0].n
+	fx.do_flash(Color.WHITE, 0.9)
+	fx.add_shake(20.0)
+	fx.add_kick(Vector2(30, 0))
+	fx.clear()
+	await get_tree().process_frame
+	check(fx._lights.is_empty() and not is_instance_valid(bulb) and fx.flash.a == 0.0 and fx.shake == 0.0 and fx.kick == Vector2.ZERO,
+		"🧹 clearing the effects takes the lights, the flash and the shake too")
+	fx.queue_free()
+	var row := Backdrop.factory_row(-37.0, 1600.0)
+	var seen := 0
+	var same := 0
+	for step in 40:
+		var pan := -37.0 - step * 23.0   # the camera panning a little at a time
+		for q: Vector2 in Backdrop.factory_row(pan, 1600.0):
+			for p: Vector2 in row:
+				if absf(q.x - (p.x + pan + 37.0)) < 0.5:
+					seen += 1
+					if is_equal_approx(q.y, p.y):
+						same += 1
+	check(seen > 100 and same == seen, "🏭 each far factory keeps its height as the camera pans (%d of %d)" % [same, seen])
 
 
 ## 💾 Six named save slots (Saves), and the old single save moving into slot 1.
@@ -807,6 +991,41 @@ func _small_undo() -> void:
 	w.apply_command(0, {"cmd": "undo"})
 	await frames(3)
 	check(w.things.get(uid).paint.a == 0.0, "and undo takes the spell back")
+	# 📌 nailing, ↔ flipping, turning (Q / E) and 💣 Detonate can be undone too
+	var box := w.spawn_toy("wood_block", Vector2(-150, 260))
+	await frames(20)
+	var bid := box.uid
+	w._undo.clear()
+	w.apply_command(0, {"cmd": "nail", "uid": bid})
+	check(w.things.get(bid).nailed, "📌 nailing a toy")
+	w.apply_command(0, {"cmd": "undo"})
+	await frames(3)
+	check(not w.things.get(bid).nailed, "can be undone")
+	w.apply_command(0, {"cmd": "flip", "uid": bid})
+	w.apply_command(0, {"cmd": "undo"})
+	await frames(3)
+	check(w.things.get(bid).facing == 1.0, "↔ and so can flipping it")
+	w.apply_command(0, {"cmd": "pause", "on": true})
+	var a0: float = w.things.get(bid).rotation
+	for i in 6:
+		w.apply_command(0, {"cmd": "rotate", "uid": bid, "d": 1.0})
+	var turned: float = w.things.get(bid).rotation - a0
+	w.apply_command(0, {"cmd": "undo"})
+	await frames(3)
+	check(turned > 0.5 and absf(w.things.get(bid).rotation - a0) < 0.01 and w._undo.is_empty(), "and turning it (holding E is one step to undo)")
+	w.apply_command(0, {"cmd": "pause", "on": false})
+	var n_undo := w._undo.size()
+	w.apply_command(0, {"cmd": "detonate"})
+	check(w._undo.size() == n_undo, "💣 Detonate with no C4 about doesn't add an undo step")
+	w.spawn_toy("c4", Vector2(150, 270))
+	await frames(10)
+	w.apply_command(0, {"cmd": "detonate"})
+	await frames(5)
+	var c4s := func() -> int: return w.toys().filter(func(o): return o.id == "c4").size()
+	check(c4s.call() == 0, "💣 Detonate sets off the C4")
+	w.apply_command(0, {"cmd": "undo"})
+	await frames(3)
+	check(c4s.call() == 1, "and undo puts it back")
 
 
 ## Ropes hang by how much slack they have (and swing as they go slack); a

@@ -124,9 +124,43 @@ func _ready() -> void:
 	check(Engine.physics_ticks_per_second == tps and get_tree().physics_interpolation == interp,
 		"one 3D battle straight after another, then back to 2D: physics speed and smoothing are put back (%d per second)" % Engine.physics_ticks_per_second)
 	await _hud_2d(main)
+	await _play_as_ko(main)
 	await _sound_and_settings()
 	await _music_fades(main)
 	finish()
+
+
+## 🎮 Playing a fighter that gets knocked out: like first person in 3D Battle
+## you jump into a teammate who's still up; with nobody left ⏹ Stop stays
+## in its bar (it used to vanish, and the mouse kept attacking with it).
+func _play_as_ko(main: Node) -> void:
+	print("🎮 knocked out while playing")
+	var g: Game = main.game
+	var w: World = g.world
+	w._clear_all()
+	w.battle_on = false
+	var me := w.spawn_fighter("soldier", Vector2(-200, 150), "red", "peaceful")
+	var mate := w.spawn_fighter("knight", Vector2(200, 150), "red", "peaceful")
+	w.spawn_fighter("viking", Vector2(0, 150), "blue", "peaceful")
+	await frames(30)
+	g.select(me.uid)
+	g.play_as(me.uid)
+	await frames(5)
+	me.hurt(99999.0)
+	await frames(10)
+	check(g.playing_uid == mate.uid and mate.player_id >= 0 and g.selected_uid == mate.uid and g._playing_fighter(),
+		"knocked out while playing, you jump into a teammate who's still up (now playing #%d, the knight is #%d)" % [g.playing_uid, mate.uid])
+	mate.hurt(99999.0)
+	await frames(10)
+	var bar := texts(g.hud.sel_box)
+	check(g.playing_uid == mate.uid and bar.contains("Stop") and bar.contains("Revive") and not g._playing_fighter(),
+		"with nobody left on your team, ⏹ Stop stays (and 💖 Revive), and the mouse works as usual again (%s)" % bar.replace("\n", " · "))
+	w.apply_command(0, {"cmd": "revive", "uid": mate.uid})
+	await frames(10)
+	check(g.playing_uid == mate.uid and g._playing_fighter(), "💖 Revived, it's yours to play again")
+	g.stop_playing()
+	w._clear_all()
+	await frames(2)
 
 
 func _sound_and_settings() -> void:
@@ -788,4 +822,114 @@ func _hud_2d(main: Node) -> void:
 	check(slots != null and slots.get_child_count() == Saves.SLOTS, "💾 has %d slots" % Saves.SLOTS)
 	hud.close_top()
 	hud.toggle_drawer("toybox", false)
+	await _popups_and_mouse(g, hud)
+
+
+## 🔍 The top bar fits at every size; a pop-up has the keys (and only a real
+## click outside, or Esc, closes it); another mouse button pressed while you
+## drag something lets go of it; resizing keeps the selection and Play-As;
+## toasts pushed out early go quietly.
+func _popups_and_mouse(g: Game, hud: HUD) -> void:
+	# (headless, the window is as narrow as the game's ever drawn: 1440 / size)
+	var fits := true
+	var sizes := ""
+	for sc: Array in Settings.UI_SCALES:
+		get_tree().root.content_scale_factor = float(sc[0])
+		for i in 3:
+			await get_tree().process_frame
+		var room: float = hud.root.size.x - 20.0
+		var need: float = hud.top.get_combined_minimum_size().x
+		sizes += " %s %.0f/%.0f" % [sc[1], need, room]
+		fits = fits and need <= room
+	get_tree().root.content_scale_factor = Settings.ui_scale
+	for i in 3:
+		await get_tree().process_frame
+	check(fits, "🔍 the top bar fits the screen at every size (px needed / there:%s)" % sizes)
+	check((hud.top_buttons.toybox as Button).text.contains("Toy Box") and (hud.top_buttons.undo as Button).text.contains("Undo"),
+		"and at the usual size its buttons keep their words")
+	# ⚙️ a pop-up has the keys
+	var w := g.world
+	var ball := w.spawn_toy("beach_ball", Vector2(0, 0))
+	await frames(5)
+	g.set_tool("grab")
+	g.select(ball.uid)
+	hud.show_settings()
+	await frames(2)
+	var paused0 := w.paused
+	for k: Key in [KEY_DELETE, KEY_SPACE, KEY_3, KEY_P, KEY_G]:
+		g._unhandled_input(_key_ev(k))
+	await frames(2)
+	check(w.things.has(ball.uid) and w.paused == paused0 and g.tool == "grab" and w.time_scale == 1.0 and g.selected_uid == ball.uid,
+		"⚙️ an open pop-up keeps the keys: Delete, Space, G and the tool keys don't reach the playground behind it")
+	var c0 := g.cam.center()
+	key(KEY_D, true)
+	for i in 10:
+		await get_tree().process_frame
+	var c1 := g.cam.center()
+	key(KEY_D, false)
+	await get_tree().process_frame
+	check(c1.is_equal_approx(c0), "and WASD doesn't move the camera behind it")
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	wheel.position = Vector2(4, 4)
+	(hud.modal as Control).gui_input.emit(wheel)
+	await frames(2)
+	check(hud.has_modal(), "🖱️ the mouse wheel outside it doesn't close it")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = Vector2(4, 4)
+	(hud.modal as Control).gui_input.emit(click)
+	await frames(2)
+	check(not hud.has_modal(), "but a click outside it does")
+	hud.toggle_help()
+	await frames(2)
+	g._unhandled_input(_key_ev(KEY_ESCAPE))
+	await frames(2)
+	check(not hud.has_modal() and w.things.has(ball.uid), "and so does Esc")
+	# 🖱️ another button pressed in the middle of a drag lets go
+	var box := w.spawn_toy("wood_block", Vector2(0, 100))
+	await frames(20)
+	var let_go := true
+	for btn: MouseButton in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+		var down := InputEventMouseButton.new()
+		down.button_index = MOUSE_BUTTON_LEFT
+		down.pressed = true
+		g._left_down(box.global_position, down)
+		var held := w.grabs.has(0)
+		for pressed: bool in [true, false]:
+			var ev := InputEventMouseButton.new()
+			ev.button_index = btn
+			ev.pressed = pressed
+			ev.position = Vector2(5, 5)
+			g._mouse_button(ev)
+		var up := InputEventMouseButton.new()
+		up.button_index = MOUSE_BUTTON_LEFT
+		g._mouse_button(up)
+		let_go = let_go and held and not w.grabs.has(0)
+		await frames(3)
+	check(let_go, "🖱️ pressing the right or middle button while dragging something lets go of it (the host doesn't keep holding it)")
+	# 🔍 resizing keeps the selection and Play-As
+	var f := w.spawn_fighter("soldier", Vector2(250, 100), "red", "peaceful")
+	await frames(30)
+	var fuid := f.uid
+	var fid := f.get_instance_id()
+	g.select(fuid)
+	g.play_as(fuid)
+	g._resize(f, true)
+	for i in 4:
+		await get_tree().process_frame
+	var now_f = g.selected()
+	check(now_f is Fighter and now_f.get_instance_id() != fid and g.playing_uid == fuid and hud.selbar.visible and g.cam.follow == now_f,
+		"🔍 a fighter you make bigger stays selected and played as, and the camera stays on it")
+	g._resize(null, true)
+	g._resize(w.things.get(-5), false)   # (➕ on the bar of something that's just gone: nothing happens)
+	g.stop_playing()
+	g.select(-1)
+	# toasts pushed out early by newer ones go quietly (their fade just stops)
+	for i in 6:
+		hud.toast("🎈 %d" % i, 0.05)
+	check(hud.toasts.get_child_count() <= 3, "at most three toasts at a time")
+	await wait(0.8)
 

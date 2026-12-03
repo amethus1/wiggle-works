@@ -345,6 +345,7 @@ func _ready() -> void:
 	var standing_after := w.fighters().filter(func(f): return f.alive()).size()
 	check(standing_after == 0, "a nuke knocks out everyone nearby (%d still up)" % standing_after)
 
+	await _review_fixes()
 	await _wild_physics()
 	await _big_battle()
 	# (last: it waits on drawn frames, and how many physics steps go by meanwhile
@@ -352,6 +353,175 @@ func _ready() -> void:
 	await _still_pictures()
 
 	finish()
+
+
+## Fixes from the v1.2.0 review: ragdoll joints, blades swinging with the arm,
+## walking backwards, ropes and glue on fighters, which weapons get picked up,
+## flying a pterodactyl, knocked-out wings, and things under a shelf.
+func _review_fixes() -> void:
+	print("review fixes")
+	await fresh()
+	w.battle_on = false
+	# a ragdoll made mid-stride (here: mid-jump, front knee bent most) bends its
+	# joints from straight, not from how it stood when it fell
+	var runner := w.spawn_fighter("stick", Vector2(0, 60), "red", "peaceful")
+	await frames(5)
+	runner.facing = 1.0
+	runner.grounded = false
+	runner.move = 1.0
+	runner.walk = PI
+	runner.hurt(99999.0)
+	var knee_lims := runner.limits.filter(func(l): return String(l[1].part).begins_with("shin"))
+	var from_straight := knee_lims.size() == 2 and knee_lims.all(func(l): return is_equal_approx(float(l[2]), -0.1) and is_equal_approx(float(l[3]), 2.4))
+	await frames(300)
+	var worst_knee := 0.0
+	for l in knee_lims:
+		worst_knee = maxf(worst_knee, wrapf(l[1].rotation - l[0].rotation, -PI, PI))
+	check(from_straight and worst_knee < 2.8, "a ragdoll made mid-stride bends its knees from straight (limits %s), never folding them up past themselves (the most bent %.2f)" % [str(knee_lims.map(func(l): return [snappedf(l[2], 0.01), snappedf(l[3], 0.01)])), worst_knee])
+
+	# a sword swings round with the arm (it used to sweep round the other way,
+	# behind the head) and doesn't flip over half-way
+	for side in [1.0, -1.0]:
+		await fresh()
+		w.battle_on = false
+		var knight := w.spawn_fighter("knight", Vector2(0, 150), "red", "peaceful")
+		await frames(30)
+		knight.facing = side
+		knight.aim = 0.0 if side > 0.0 else PI
+		knight.swing = knight._swing_time()
+		var off := 0.0
+		var turned := 0
+		var was := 0.0
+		for i in 120:
+			await get_tree().physics_frame
+			if knight.swing <= 0.0:
+				break
+			var o := knight.pose()
+			var arm: float = knight.flipped(o.hand_f - o.elbow_f).angle()
+			var wt: Toy = knight.weapon_toy
+			var blade := wt.rotation if wt.facing > 0.0 else wt.rotation - PI
+			off = maxf(off, absf(angle_difference(arm, blade)))
+			if was != 0.0 and wt.facing != was:
+				turned += 1
+			was = wt.facing
+		check(off < 0.3 and turned == 0, "a knight's sword swings with the arm, facing %s (at most %.0f° off the forearm, flipped over %d times)" % ["right" if side > 0.0 else "left", rad_to_deg(off), turned])
+
+	# played by someone: walking backwards still faces the mouse
+	await fresh()
+	w.battle_on = false
+	var me := w.spawn_fighter("soldier", Vector2(0, 150), "red", "peaceful")
+	await frames(20)
+	me.player_id = 0
+	me.aim_point = me.center() + Vector2(400, -20)
+	me.move_input = -1.0
+	await frames(40)
+	var backed: bool = me.center().x < -20.0 and me.facing > 0.0
+	me.move_input = 0.0
+	me.player_id = -1
+	check(backed, "walking backwards in 🎮 Play keeps facing the mouse (facing %+.0f, %.0f px back)" % [me.facing, -me.center().x])
+
+	# a balloon on a rope and a block glued on stay on when the fighter falls
+	# over and gets back up (they used to snap at once)
+	await fresh()
+	w.battle_on = false
+	var tied := w.spawn_fighter("stick", Vector2(0, 150), "red", "peaceful")
+	tied.max_hp = 5000.0
+	tied.hp = 5000.0
+	await frames(30)
+	var bal := w.spawn_toy("balloon", tied.center() + Vector2(0, -170))
+	var rope := w.add_link("rope", bal, tied.body, bal.global_position, tied.center() + Vector2(0, -20))
+	var box := w.spawn_toy("wood_block", tied.center() + Vector2(32, 0))
+	var glue := w.add_link("glue", box, tied.body, box.global_position + Vector2(-18, 0), box.global_position + Vector2(-18, 0))
+	await frames(10)
+	tied.ragdoll(Vector2(160, -120))
+	await frames(40)
+	var down_ok: bool = rope.valid() and glue.valid() and rope.b is FighterPart and (rope.b as FighterPart).part != "body" and glue.b is FighterPart and (glue.b as FighterPart).part != "body"
+	tied.stand_up()
+	await frames(20)
+	var up_ok: bool = rope.valid() and glue.valid() and rope.b == tied.body and glue.b == tied.body and w.links.size() == 2
+	check(down_ok and up_ok, "a rope and glue on a fighter stay on when it falls over (%s) and gets back up (%s)" % [down_ok, up_ok])
+
+	# getting up, a fighter only picks up a weapon that's lying loose
+	await fresh()
+	w.battle_on = false
+	var getter := w.spawn_fighter("stick", Vector2(0, 150), "red", "peaceful")
+	await frames(20)
+	var nailed := w.spawn_toy("sword", getter.center() + Vector2(40, 20))
+	nailed.nailed = true
+	nailed.update_freeze()
+	var iced := w.spawn_toy("axe", getter.center() + Vector2(-40, 20))
+	iced.frozen_t = 6.0
+	iced.update_freeze()
+	var roped := w.spawn_toy("spear", getter.center() + Vector2(0, 40))
+	var post := w.spawn_toy("brick", getter.center() + Vector2(120, 20))
+	w.add_link("rope", roped, post, roped.global_position, post.global_position)
+	await frames(10)
+	getter.ragdoll()
+	await frames(10)
+	getter.stand_up()
+	var took := getter.weapon_id
+	await frames(10)
+	var loose := w.spawn_toy("katana", getter.center() + Vector2(-60, 0))
+	await frames(20)
+	getter.ragdoll()
+	await frames(10)
+	getter.stand_up()
+	check(took == "" and getter.weapon_id == "katana" and getter.weapon_toy == loose, "getting up, a fighter leaves nailed, frozen and roped weapons alone (took \"%s\") and picks up a loose one (%s)" % [took, getter.weapon_id])
+
+	# 🎮 a played pterodactyl flies up and down with W and S, and hovers in between
+	await fresh()
+	w.battle_on = false
+	var bird := w.spawn_fighter("ptero", Vector2(0, -120), "wild", "peaceful")
+	await frames(30)
+	w.apply_command(0, {"cmd": "play", "uid": bird.uid})
+	var y0 := bird.center().y
+	w.apply_command(0, {"cmd": "input", "move": 0.0, "fly": 1.0})
+	await frames(90)
+	var rose := y0 - bird.center().y
+	var y1 := bird.center().y
+	w.apply_command(0, {"cmd": "input", "move": 0.0, "fly": -1.0})
+	await frames(90)
+	var sank := bird.center().y - y1
+	w.apply_command(0, {"cmd": "input", "move": 0.0, "fly": 0.0})
+	await frames(30)
+	var y2 := bird.center().y
+	await frames(60)
+	var drift := absf(bird.center().y - y2)
+	w.apply_command(0, {"cmd": "play", "uid": -1})
+	check(rose > 100.0 and sank > 70.0 and drift < 25.0, "a played pterodactyl flies up (%.0f px) and down (%.0f px) with W and S, and hovers in between (%.0f px)" % [rose, sank, drift])
+
+	# a knocked-out pterodactyl's wings lie still, here and on a friend's screen
+	var copy := Fighter.new()
+	copy.setup(w, "ptero", Vector2.ZERO, "wild")
+	copy.puppet = true
+	copy.net = {"st": "dead"}
+	copy.t = 1.0
+	var a0 := FighterArt.wing_flap(copy)
+	copy.t = 1.13
+	var still := a0 == FighterArt.wing_flap(copy)
+	copy.net = {"st": "stand"}
+	var flaps := FighterArt.wing_flap(copy) != a0
+	copy.free()
+	bird.hurt(99999.0)
+	var ko0 := FighterArt.wing_flap(bird)
+	bird.t += 0.13
+	check(still and flaps and ko0 == FighterArt.wing_flap(bird), "a knocked-out pterodactyl's wings stop flapping (on a friend's screen too)")
+
+	# something thrown up into a shelf isn't popped out on top of it (only
+	# things really buried in the ground are)
+	w.load_world("toyroom", false)
+	await frames(2)
+	var stuck := w.spawn_toy("wood_block", Vector2(-1100, 0))   # (under the shelf: x -1300..-880, y -120..-94)
+	var deep := w.spawn_toy("wood_block", Vector2(-400, 250))
+	await frames(5)
+	stuck.global_position = Vector2(-1100, -86)   # 10 px up into the shelf
+	stuck.linear_velocity = Vector2(0, World.SINK_FAST + 100.0)   # (checked this very step)
+	deep.global_position = Vector2(-400, 400)     # 80 px down in the floor
+	deep.linear_velocity = Vector2(0, World.SINK_FAST + 100.0)
+	w._cleanup()
+	check(stuck.global_position.y > -94.0 and deep.global_position.y < 320.0, "a block thrown up into a shelf stays under it (y %.0f), one buried in the floor still pops out (y %.0f)" % [stuck.global_position.y, deep.global_position.y])
+	w.load_world("canvas", false)
+	await frames(2)
 
 
 ## A heap of knocked-out fighters stops moving (their bodies freeze where they

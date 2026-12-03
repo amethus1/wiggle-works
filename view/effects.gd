@@ -99,6 +99,8 @@ func _ready() -> void:
 	fl.add_child(_flash_rect)
 
 
+## Everything on screen goes (a new, undone or cleared playground): particles,
+## rings, words, weather, the lights from booms, the white flash and the shake.
 func clear() -> void:
 	_n = 0
 	_head = 0
@@ -107,7 +109,18 @@ func clear() -> void:
 	slashes.clear()
 	pops.clear()
 	weather.clear()
+	_due.clear()
 	trails.clear()
+	for l in _lights:
+		if is_instance_valid(l.n):
+			l.n.queue_free()
+	_lights.clear()
+	flash = Color(1, 1, 1, 0)
+	if _flash_rect:
+		_flash_rect.color = flash
+	shake = 0.0
+	kick = Vector2.ZERO
+	_kick_v = Vector2.ZERO
 
 
 # ---------------------------------------------------------------- spawning
@@ -837,17 +850,33 @@ func _process(dt: float) -> void:
 	_glow.queue_redraw()
 
 
+## How many raindrops, snowflakes and gusts a second (see _weather).
+const WEATHER_RATE := {"rain": 600.0, "snow": 300.0, "wind": 180.0}
+var _due := {}    # weather kind -> drops owed but not made yet (less than one)
+
+
+## How many of weather `kind` to make this frame: its rate, with the bits of a
+## drop left over from earlier frames carried on (at 144 frames a second in
+## slow motion a frame's share is less than one, and rounding it down every
+## frame made none at all).
+func _weather_count(kind: String, dt: float) -> int:
+	var owed := float(_due.get(kind, 0.0)) + float(WEATHER_RATE[kind]) * dt
+	var n := int(owed)
+	_due[kind] = owed - n
+	return n
+
+
 func _weather(dt: float) -> void:
 	var v := view_rect
 	if weather.has("rain"):
-		for i in int(60.0 * dt * 10.0):
+		for i in _weather_count("rain", dt):
 			_p(Vector2(randf_range(v.position.x - 100, v.end.x + 100), v.position.y - 20), Vector2(-60, 900), 1.3, 12.0, Color(0.7, 0.85, 1.0, 0.55), "streak", 0.3, false, 0.0)
 	if weather.has("snow"):
-		for i in int(30.0 * dt * 10.0):
+		for i in _weather_count("snow", dt):
 			_p(Vector2(randf_range(v.position.x - 100, v.end.x + 100), v.position.y - 20), Vector2(randf_range(-30, 30), 90), 6.0, randf_range(2.5, 5.0), Color(1, 1, 1, 0.9), "dot", 0.02, false, 0.0)
 	if weather.has("wind"):
 		var d := float(weather.get("wind_dir", 1.0))
-		for i in 3:
+		for i in _weather_count("wind", dt):
 			_p(Vector2(v.position.x if d > 0 else v.end.x, randf_range(v.position.y, v.end.y)), Vector2(d * randf_range(700, 1100), 0), 2.0, 26.0, Color(1, 1, 1, 0.35), "streak", 0.0, false, 0.0)
 
 

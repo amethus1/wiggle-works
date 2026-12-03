@@ -96,7 +96,41 @@ func _tb(group: HBoxContainer, id: String, txt: String, tip: String, fn: Callabl
 	b.pressed.connect(fn)
 	group.add_child(b)
 	top_buttons[id] = b
+	_top_words[id] = txt
 	return b
+
+
+## When the top bar is too wide for the screen (🔍 a Big or Huge size in ⚙️
+## Settings, or a narrow window), its wide buttons lose their words and keep
+## just their picture (the words are still in the tooltip): these first, then
+## these, then the Toy Box last.
+const TOP_SHORT := [["together", "undo", "clear"], ["worlds", "magic"], ["toybox"]]
+var _top_words := {}      # id -> the top bar button's full words (see _fit_top)
+
+
+## Just the picture: the first word ("🧸 Toy Box" → "🧸"), and a friend count when hosting.
+func _top_icon(id: String) -> String:
+	var full := String(_top_words[id])
+	if id == "together" and game and game.net and game.mode == "host":
+		return "👥 %d" % (game.net.player_count() + 1)
+	return full.split(" ", false)[0] if full != "" else full
+
+
+## Gives the top bar's wide buttons their words if there's room, or just
+## their pictures (TOP_SHORT, a group at a time) until the bar fits.
+func _fit_top() -> void:
+	if top == null:
+		return
+	var room := root.size.x - top.offset_left + top.offset_right
+	for level in TOP_SHORT.size() + 1:
+		for i in TOP_SHORT.size():
+			for id: String in TOP_SHORT[i]:
+				var b: Button = top_buttons[id]
+				var short := i < level
+				b.text = _top_icon(id) if short else String(_top_words[id])
+				b.custom_minimum_size.x = 52.0 if short else 0.0
+		if top.get_combined_minimum_size().x <= room:
+			return
 
 
 func _build_top() -> void:
@@ -131,6 +165,8 @@ func _build_top() -> void:
 	_tb(g3, "settings", "⚙️", "Settings: your name and color, sound, the screen", show_settings, 52)
 	_tb(g3, "help", "❓", "How to play [H]", toggle_help, 52)
 	_tb(g3, "menu", "🏠", "Back to the title screen", func(): game.leave(), 52)
+	root.resized.connect(_fit_top)
+	_fit_top.call_deferred()
 
 
 # ------------------------------------------------------------------- dock
@@ -316,11 +352,12 @@ func _fighter_bar(t: Fighter) -> void:
 		b.pressed.connect(fn)
 		sel_box.add_child(b)
 		return b
+	# (⏹ Stop stays even when the one you play is knocked out: see Game._fighter_down)
+	if game.playing_uid == uid:
+		add.call("⏹ Stop", "Stop playing [Esc]", func(): game.stop_playing(), UI.BAD.darkened(0.2))
+	elif t.alive():
+		add.call("🎮 Play", "Control this one [C]", func(): game.play_as(uid), UI.GOOD.darkened(0.25))
 	if t.alive():
-		if game.playing_uid == uid:
-			add.call("⏹ Stop", "Stop playing [Esc]", func(): game.stop_playing(), UI.BAD.darkened(0.2))
-		else:
-			add.call("🎮 Play", "Control this one [C]", func(): game.play_as(uid), UI.GOOD.darkened(0.25))
 		add.call("⚔️ Attack", "Attack now [F]", func(): game.send({"cmd": "use", "uid": uid}))
 	else:
 		add.call("💖 Revive", "Get back up", func(): game.send({"cmd": "revive", "uid": uid}), UI.GOOD.darkened(0.25))
@@ -710,7 +747,8 @@ func refresh() -> void:
 		together_txt = "👥 Hosting (%d)" % (game.net.player_count() + 1)
 	elif game.mode == "client":
 		together_txt = "👥 Joined"
-	top_buttons.together.text = together_txt
+	_top_words.together = together_txt
+	_fit_top()
 	UI.set_on(top_buttons.together, game.mode != "solo")
 
 
@@ -795,6 +833,12 @@ func _next_sticker() -> void:
 
 
 # ----------------------------------------------------------------- modals
+## A pop-up is open (❓ Help, ⚙️ Settings, 💾, 📒, 👥): it has the keys until
+## it closes (see Game._popup_key).
+func has_modal() -> bool:
+	return modal != null and is_instance_valid(modal) and not modal.is_queued_for_deletion()
+
+
 func close_top() -> bool:
 	if modal and is_instance_valid(modal):
 		modal.queue_free()
@@ -813,8 +857,11 @@ func _open_modal(title_txt: String, width := 620.0) -> VBoxContainer:
 	var shade := ColorRect.new()
 	shade.color = Color(0.05, 0.04, 0.12, 0.55)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.gui_input.connect(func(e):
-		if e is InputEventMouseButton and e.pressed:
+	# a real click outside it closes it (not the mouse wheel, or a scroll
+	# that went past the end of its list)
+	shade.gui_input.connect(func(e: InputEvent):
+		var mb := e as InputEventMouseButton
+		if mb and mb.pressed and mb.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 			close_top())
 	UI.focus_on(shade)      # arrows, Tab and a gamepad move between its buttons
 	root.add_child(shade)
@@ -899,7 +946,7 @@ const HELP := [
 	["⌨️ Keys", [
 		["🖱️ Camera", "Drag empty space or use WASD to move. Scroll to zoom. Right-click selects."],
 		["⌨️ Keys", "Space pause · G slow-mo · Q / E turn · R flip · N nail · Del delete · Esc close"],
-		["↶ Undo", "Ctrl+Z takes back almost anything: placing, moving, paint, resizing, switches, magic, a team or a mood."],
+		["↶ Undo", "Ctrl+Z takes back almost anything: placing, moving, paint, resizing, turning, flipping, nails, switches, 💣, magic, a team or a mood."],
 	]],
 ]
 

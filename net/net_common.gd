@@ -4,7 +4,8 @@ class_name NetCommon
 const PORT := 24700
 const BEACON_PORT := 24701
 const GAME_ID := "wiggle-works"
-const VERSION := 3             # 2: fighters' health, personality and weapon are in snapshots; 3: small snapshots (NetDelta)
+const VERSION := 4             # 2: fighters' health, personality and weapon are in snapshots; 3: small snapshots (NetDelta);
+                               # 4: links are a table, fighters' yes/noes are one field, a uid can come back as something else
 ## What both sides are told when a friend's copy of the game isn't the same version.
 const WRONG_VERSION := "Your friend has a different version: update both games."
 const MAX_FRIENDS := 7
@@ -110,17 +111,41 @@ static func local_addresses() -> Array:
 
 
 ## The tables of a snapshot (see NetDelta): what each field of a toy,
-## Wiggly and fighter entry in snapshot() is, and how it's rounded.
-const TOYS := [NetDelta.STR | NetDelta.ONCE, NetDelta.V2, NetDelta.ANG, NetDelta.F32, NetDelta.FIX16, NetDelta.STR, NetDelta.STR,
-	NetDelta.U32, NetDelta.F32 | NetDelta.ONCE, NetDelta.FIX32, NetDelta.STR]
-const WIGS := [NetDelta.STR | NetDelta.ONCE, NetDelta.F32, NetDelta.STR, NetDelta.PTS, NetDelta.STR, NetDelta.V2S, NetDelta.U32,
+## Wiggly, fighter and link entry in snapshot() is, and how it's rounded.
+## (KEY: what a toy, Wiggly or fighter is. If a number comes back as
+## something else, a friend gets all of it and makes its copy again.)
+const TOYS := [NetDelta.STR | NetDelta.KEY, NetDelta.V2, NetDelta.ANG, NetDelta.F32, NetDelta.FIX16, NetDelta.STR, NetDelta.STR,
+	NetDelta.U32, NetDelta.F32 | NetDelta.KEY, NetDelta.FIX32, NetDelta.STR]
+const WIGS := [NetDelta.STR | NetDelta.KEY, NetDelta.F32, NetDelta.STR, NetDelta.PTS, NetDelta.STR, NetDelta.V2S, NetDelta.U32,
 	NetDelta.FIX32, NetDelta.V2, NetDelta.FIX16]
-const FIGHTERS := [NetDelta.STR | NetDelta.ONCE, NetDelta.STR, NetDelta.STR, NetDelta.FRAC, NetDelta.V2, NetDelta.FIX16, NetDelta.FIX16,
-	NetDelta.F32, NetDelta.FIX16, NetDelta.FIX16, NetDelta.BOOL, NetDelta.STR, NetDelta.F32, NetDelta.STR, NetDelta.BOOL, NetDelta.BOOL,
-	NetDelta.BOOL, NetDelta.BOOL, NetDelta.STR, NetDelta.FIX32, NetDelta.FIX32, NetDelta.STR, NetDelta.STR, NetDelta.STR, NetDelta.POSE]
+## A fighter: the fields that change all the time come first (a row where
+## only they changed says so in one byte), and its yes/noes are one field
+## (F_*), so there's room for more (a table can have NetDelta.MAX_FIELDS).
+##   0 middle, 1 walk (how far round its legs' swing is), 2 aim, 3 move, 4 swing, 5 facing, 6 flags,
+##   7 state, 8 ragdoll part names, 9 their pose (see _pose), 10 mood, 11 health, 12 size,
+##   13 type, 14 team, 15 helmet, 16 paint, 17 most health, 18 personality, 19 weapon
+const FIGHTERS := [NetDelta.V2, NetDelta.ANG, NetDelta.FIX16, NetDelta.FIX16, NetDelta.FIX16, NetDelta.FIX16, NetDelta.U16,
+	NetDelta.STR, NetDelta.STR, NetDelta.POSE, NetDelta.STR, NetDelta.FIX32, NetDelta.F32,
+	NetDelta.STR | NetDelta.KEY, NetDelta.STR, NetDelta.STR, NetDelta.STR, NetDelta.FIX32, NetDelta.STR, NetDelta.STR]
+const F_GROUNDED := 1
+const F_ARMOR := 2
+const F_SHIELD := 4
+const F_BURNING := 8
+const F_PLAYED := 16        # someone's playing it
+## A rope, spring, glue, hinge or wire, by its own number (see _link_id):
+##   0, 1 where each end is, only if it's on a fighter (see _link_end), 2 power on (wires), 3 kind,
+##   4 end a's thing, 5 which jelly point of a Wiggly (or ON_TOY or LOOSE), 6 where on the toy,
+##   7, 8, 9 the same for end b, 10 how long a rope is (so it sags)
+## A friend puts an end on a toy or a Wiggly where its own copy of that is
+## (so a contraption swinging about costs nothing, and the rope stays on it).
+const LINKS := [NetDelta.V2, NetDelta.V2, NetDelta.BOOL, NetDelta.STR, NetDelta.U32, NetDelta.INT, NetDelta.V2,
+	NetDelta.U32, NetDelta.INT, NetDelta.V2, NetDelta.FIX32]
+const ON_TOY := -1
+const LOOSE := -2           # (on a fighter: where it is goes in the snapshot)
 ## ...and the single values (sent only when they change).
-const SINGLES := ["links", "players", "plats", "liqs", "st"]
-static var TABLES: Array = [["toys", PackedInt32Array(TOYS)], ["wigs", PackedInt32Array(WIGS)], ["fighters", PackedInt32Array(FIGHTERS)]]
+const SINGLES := ["players", "plats", "liqs", "st"]
+static var TABLES: Array = [["toys", PackedInt32Array(TOYS)], ["wigs", PackedInt32Array(WIGS)], ["fighters", PackedInt32Array(FIGHTERS)],
+	["links", PackedInt32Array(LINKS)]]
 
 
 ## snapshot() split for NetDelta.Sender.push: [each table's entries, the single values].
@@ -138,14 +163,6 @@ static func delta_state(s: Dictionary) -> Array:
 static func from_delta(rx: NetDelta.Receiver) -> Dictionary:
 	var out := rx.snapshot()
 	out["m"] = "snap"
-	var fs: Array = []
-	for e: Array in out.get("fighters", []):
-		var e2 := e.slice(0, 24)
-		var names := String(e[24]).split(",", false)
-		if not names.is_empty():
-			e2.append(parts_from(names, e[25], e[5]))
-		fs.append(e2)      # (standing: no ragdoll parts)
-	out["fighters"] = fs
 	return out
 
 
@@ -184,6 +201,31 @@ static func _pose(f, c: Vector2) -> Array:
 	return [",".join(ns), a, rough]
 
 
+## A link's own number, for snapshots: given the first time it's sent, and
+## never used again (a link made by an undo or a load gets a new one).
+static func _link_id(w: World, l: Link) -> int:
+	if l.has_meta("net_id"):
+		return int(l.get_meta("net_id"))
+	var n := int(w.get_meta("net_link_ids", 0)) + 1
+	w.set_meta("net_link_ids", n)
+	l.set_meta("net_id", n)
+	return n
+
+
+## One end of a link for a snapshot: [the thing it's on, which jelly point
+## (or ON_TOY, or LOOSE), where on the toy, where it is]. Where it is is only
+## sent for an end a friend can't put on its own copy (a fighter's hand...):
+## for the rest it's always nothing, so it never changes.
+static func _link_end(body: PhysicsBody2D, local: Vector2, at: Vector2) -> Array:
+	if body is Toy:
+		return [(body as Toy).uid, ON_TOY, local, Vector2.ZERO]
+	if body is JellyPoint and body.wiggly is Wiggly:
+		return [int(body.wiggly.uid), int(body.index), Vector2.ZERO, Vector2.ZERO]
+	if body is FighterPart and body.fighter is Fighter:
+		return [int(body.fighter.uid), LOOSE, Vector2.ZERO, at]
+	return [0, LOOSE, Vector2.ZERO, at]
+
+
 ## Everything a friend needs to draw the world this tick.
 static func snapshot(game) -> Dictionary:
 	var w: World = game.world
@@ -201,23 +243,25 @@ static func snapshot(game) -> Dictionary:
 			wigs.append([t.uid, t.kind, t.size, t.paint.to_html() if t.paint.a > 0.0 else "", t.pts, t.mood, t.look, bits, t.angle, t.com_vel, t.puff])
 	var fs: Array = []
 	for f in w.fighters():
-		var e := [f.uid, f.type, f.team, f.state, f.hp / maxf(1.0, f.max_hp), f.center(), f.facing, f.aim, f.walk, f.move, f.swing,
-			f.grounded, f.mood, f.size, f.helmet, f.body_armor, f.shield, f.burning > 0.0, f.player_id >= 0, f.paint.to_html() if f.paint.a > 0.0 else "",
-			f.hp, f.max_hp, f.pers, f.weapon_id]
+		var flags := (F_GROUNDED if f.grounded else 0) | (F_ARMOR if f.body_armor else 0) | (F_SHIELD if f.shield else 0) \
+			| (F_BURNING if f.burning > 0.0 else 0) | (F_PLAYED if f.player_id >= 0 else 0)
+		var e := [f.uid, f.center(), f.walk, f.aim, f.move, f.swing, f.facing, flags,
+			f.state, "", PackedInt32Array(), f.mood, f.hp, f.size,
+			f.type, f.team, f.helmet, f.paint.to_html() if f.paint.a > 0.0 else "", f.max_hp, f.pers, f.weapon_id]
 		# a ragdoll's parts: their names, and where each is from its middle (see _pose)
-		if f.state == "stand":
-			e.append_array(["", PackedInt32Array()])
-		else:
+		if f.state != "stand":
 			var c := Vector2((f.center() * 8.0).round()) / 8.0
 			var pose := _pose(f, c)
 			var was: Variant = f.get_meta("net_pose") if f.has_meta("net_pose") else null
 			if was is Array and (was as Array)[0] == pose[0] and (was as Array)[2] == pose[2] and ((was as Array)[3] as Vector2).distance_to(c) < 2.0:
 				# a heap that's only jiggling a little: the same as last time (nothing to send)
-				e[5] = (was as Array)[3]
-				e.append_array([(was as Array)[0], (was as Array)[1]])
+				e[1] = (was as Array)[3]
+				e[9] = (was as Array)[0]
+				e[10] = (was as Array)[1]
 			else:
 				f.set_meta("net_pose", [pose[0], pose[1], pose[2], c])
-				e.append_array([pose[0], pose[1]])
+				e[9] = pose[0]
+				e[10] = pose[1]
 		fs.append(e)
 	var plats: Array = []
 	for pl in w.platforms:
@@ -227,9 +271,11 @@ static func snapshot(game) -> Dictionary:
 	for i in w.water.size():
 		liqs.append([w.water[i], w.liquid_kinds[i] if i < w.liquid_kinds.size() else "water"])
 	var links: Array = []
-	for l in w.links:
+	for l: Link in w.links:
 		if not l.broken and l.valid():
-			links.append([l.kind, l.world_a(), l.world_b(), l.signal_on, l.rest])   # (rest: how long a rope is, so it sags)
+			var ea := _link_end(l.a, l.la, l.world_a())
+			var eb := _link_end(l.b, l.lb, l.world_b())
+			links.append([_link_id(w, l), ea[3], eb[3], l.signal_on, l.kind, ea[0], ea[1], ea[2], eb[0], eb[1], eb[2], l.rest])
 	return {"m": "snap", "toys": toys, "wigs": wigs, "links": links, "players": game.net.players_snapshot(),
 		"fighters": fs, "plats": plats, "liqs": liqs,
 		"st": [w.paused, w.night, w.gravity_id, w.time_scale, w.allow_world_actions, w.world_id, w.battle_on]}
@@ -248,7 +294,10 @@ static func apply_snapshot(game, s: Dictionary) -> void:
 		if w.night != bool(st[1]):
 			w.set_night(bool(st[1]))
 		w.gravity_id = String(st[2])
-		w.time_scale = float(st[3])
+		if absf(w.time_scale - float(st[3])) > 0.001:
+			# 🐢 slow motion: our effects, animations and sounds go at the host's speed too
+			w.time_scale = clampf(float(st[3]), 0.1, 2.0)
+			Engine.time_scale = w.time_scale
 		w.allow_world_actions = bool(st[4])
 		if st.size() > 6:
 			changed = changed or w.battle_on != bool(st[6])
@@ -263,10 +312,12 @@ static func apply_snapshot(game, s: Dictionary) -> void:
 	for uid in w.things.keys():
 		if not seen.has(uid):
 			_drop_puppet(w, uid)
+	# (a number can come back as something else: a save loaded over the
+	# playground, or an undo. Then our copy is made again.)
 	for e in s.get("toys", []):
 		var uid: int = e[0]
 		var t = w.things.get(uid)
-		if t != null and not (t is Toy):
+		if t != null and not (t is Toy and t.id == String(e[1]) and float(t.get_meta("net_pr", 0.0)) == float(e[9])):
 			_drop_puppet(w, uid)
 			t = null
 		if t == null:
@@ -279,6 +330,7 @@ static func apply_snapshot(game, s: Dictionary) -> void:
 			if t == null:
 				continue
 			w.renumber(t, uid)
+			t.set_meta("net_pr", float(e[9]))
 			t.global_position = e[2]
 			t.rotation = e[3]
 		t.set_meta("net_pos", e[2])
@@ -306,7 +358,8 @@ static func apply_snapshot(game, s: Dictionary) -> void:
 	for e in s.get("wigs", []):
 		var uid: int = e[0]
 		var wg = w.things.get(uid)
-		if wg != null and not (wg is Wiggly):
+		# (a Wiggly made bigger or smaller is a new one with the old one's number)
+		if wg != null and not (wg is Wiggly and wg.kind == String(e[1]) and absf(wg.size - float(e[2])) < 0.001):
 			_drop_puppet(w, uid)
 			wg = null
 		var pts: PackedVector2Array = e[4]
@@ -336,54 +389,54 @@ static func apply_snapshot(game, s: Dictionary) -> void:
 	for e in s.get("fighters", []):
 		var uid: int = e[0]
 		var f = w.things.get(uid)
-		if f != null and not (f is Fighter):
+		if f != null and not (f is Fighter and f.type == String(e[14])):
 			_drop_puppet(w, uid)
 			f = null
 		if f == null:
 			_free_uid(w)
-			f = w.spawn_fighter(String(e[1]), e[5], String(e[2]), "", 1.0, false)
+			f = w.spawn_fighter(String(e[14]), e[1], String(e[15]), "", 1.0, false)
 			if f == null:
 				continue
 			w.renumber(f, uid)
-			f.net = {"c": e[5]}
-		f.team = String(e[2])
+			f.net = {"c": e[1]}
+		var flags: int = e[7]
+		var st_now := String(e[8])
+		f.team = String(e[15])
 		f.size = float(e[13])
 		f.facing = float(e[6])
-		f.aim = float(e[7])
-		f.walk = float(e[8])
-		f.move = float(e[9])
-		f.swing = float(e[10])
-		f.grounded = bool(e[11])
-		f.helmet = String(e[14])
-		f.body_armor = bool(e[15])
-		f.shield = bool(e[16])
-		f.burning = 1.0 if e[17] else 0.0
-		f.player_id = 0 if e[18] else -1
-		f.paint = Color(String(e[19])) if String(e[19]) != "" else Color(0, 0, 0, 0)
-		f.net["st"] = String(e[3])
-		if String(e[3]) in ["stand", "ragdoll", "dead"]:
-			f.state = String(e[3])      # knocked out: alive() is false for the HUD, the controls and the grey look
-		f.net["hp"] = float(e[4])
-		f.net["mood"] = String(e[12])
-		f.net["tc"] = e[5]
-		f.hp = float(e[20])
-		f.max_hp = float(e[21])
-		f.pers = String(e[22])
-		f.weapon_id = String(e[23])
-		# a ragdoll's parts: {name: [where, angle, half]}, or straight from
-		# snapshot() as their names and rounded numbers (see _pose)
-		var tparts: Variant = e[24] if e.size() > 24 else null
-		if tparts is String:
-			var names := String(tparts).split(",", false)
-			tparts = parts_from(names, e[25] if e.size() > 25 else null, e[5]) if not names.is_empty() else null
-		if tparts is Dictionary:
+		f.aim = float(e[3])
+		f.walk = float(e[2])
+		f.move = float(e[4])
+		f.swing = float(e[5])
+		f.grounded = flags & F_GROUNDED != 0
+		f.helmet = String(e[16])
+		f.body_armor = flags & F_ARMOR != 0
+		f.shield = flags & F_SHIELD != 0
+		f.burning = 1.0 if flags & F_BURNING else 0.0
+		f.player_id = 0 if flags & F_PLAYED else -1
+		f.paint = Color(String(e[17])) if String(e[17]) != "" else Color(0, 0, 0, 0)
+		f.net["st"] = st_now
+		if st_now in ["stand", "ragdoll", "dead"]:
+			f.state = st_now      # knocked out: alive() is false for the HUD, the controls and the grey look
+		f.hp = float(e[12])
+		f.max_hp = float(e[18])
+		f.net["hp"] = clampf(f.hp / maxf(1.0, f.max_hp), 0.0, 1.0)
+		f.net["mood"] = String(e[11])
+		f.net["tc"] = e[1]
+		f.pers = String(e[19])
+		f.weapon_id = String(e[20])
+		# a ragdoll's parts: {name: [where, angle, half]} from their names and
+		# rounded numbers (see _pose)
+		var names := String(e[9]).split(",", false)
+		if not names.is_empty():
+			var tparts := parts_from(names, e[10], e[1])
 			f.net["tparts"] = tparts
 			if not f.net.has("parts") or String(f.net.get("prev_st", "")) == "stand":
-				f.net["parts"] = (tparts as Dictionary).duplicate(true)
+				f.net["parts"] = tparts.duplicate(true)
 		else:
 			f.net.erase("tparts")
 			f.net.erase("parts")
-		f.net["prev_st"] = String(e[3])
+		f.net["prev_st"] = st_now
 	var plats: Array = s.get("plats", [])
 	if str(plats).hash() != int(w.get_meta("plats_hash", 0)):
 		w.set_meta("plats_hash", str(plats).hash())
@@ -404,10 +457,51 @@ static func apply_snapshot(game, s: Dictionary) -> void:
 		for e in liqs:
 			w.add_liquid(e[0], String(e[1]))
 		w._cut_water()
+	_apply_links(w, s.get("links", []))
+
+
+## The links for LinkView ({k, a, b, on, r, id}), each kept from one
+## snapshot to the next by its number (so a rope's sag carries on). An end on
+## a toy or Wiggly we don't have (yet) leaves that link out for now.
+static func _apply_links(w: World, entries: Array) -> void:
+	var had: Dictionary = w.get_meta("net_links", {})
+	var now := {}
 	var ls: Array = []
-	for l in s.get("links", []):
-		ls.append({"k": l[0], "a": l[1], "b": l[2], "on": l[3], "r": float(l[4]) if l.size() > 4 and NetCommon.num_ok(l[4], 1.0e5) else 0.0})
+	for e: Array in entries:
+		var id := int(e[0])
+		var l: Dictionary = had.get(id, {})
+		var fresh := l.is_empty()
+		l.id = id
+		l.k = String(e[4])
+		l.on = bool(e[3])
+		l.r = float(e[11]) if NetCommon.num_ok(e[11], 1.0e5) else 0.0
+		l.ends = [[int(e[5]), int(e[6]), e[7], e[1]], [int(e[8]), int(e[9]), e[10], e[2]]]
+		var pa: Variant = _end_at(w, l.ends[0], l.get("a"), 1.0 if fresh else 0.0)
+		var pb: Variant = _end_at(w, l.ends[1], l.get("b"), 1.0 if fresh else 0.0)
+		if pa == null or pb == null:
+			continue
+		l.a = pa
+		l.b = pb
+		now[id] = l
+		ls.append(l)
+	w.set_meta("net_links", now)
 	w.link_view.remote_links = ls
+
+
+## Where a link's end is on our screen: on our copy of the toy (or Wiggly)
+## it's on, or (on a fighter) moving smoothly (`k`) from `cur` to where the
+## host says. null: on something we don't have.
+static func _end_at(w: World, end: Array, cur: Variant, k: float) -> Variant:
+	var idx: int = end[1]
+	var t = w.things.get(int(end[0])) if int(end[0]) > 0 else null
+	if idx == ON_TOY:
+		return (t as Toy).to_global(end[2]) if is_instance_valid(t) and t is Toy else null
+	if idx >= 0:
+		return t.pts[idx] if is_instance_valid(t) and t is Wiggly and idx < t.pts.size() else null
+	var to: Vector2 = end[3]
+	if cur is Vector2 and (cur as Vector2).distance_to(to) < 300.0:
+		return (cur as Vector2).lerp(to, k)
+	return to
 
 
 ## Removes a puppet the host no longer has (node and all).
@@ -426,17 +520,26 @@ static func _free_uid(w: World) -> void:
 		w.next_uid += 1
 
 
-## Smoothly moves puppets toward the latest snapshot (call every frame on a client).
-static func interpolate(w: World, dt: float) -> void:
-	var k := minf(1.0, dt * 16.0)
+## Smoothly moves puppets toward the latest snapshot (call every frame on a
+## client). `dt` is game time (slow in slow motion: Wigglies' wobbles and
+## blinks go slow too); `real_dt` is real time, as snapshots come in real
+## time (20 a second, slow motion or not).
+static func interpolate(w: World, dt: float, real_dt := -1.0) -> void:
+	var k := minf(1.0, (real_dt if real_dt >= 0.0 else dt) * 16.0)
 	for t in w.things.values():
 		if t is Toy and t.has_meta("net_pos"):
+			# (from where we drew it last frame: a puppet is a frozen physics
+			# body, and each physics step puts it back where it was the frame
+			# before, so going on from global_position jerked it back and forth)
 			var target: Vector2 = t.get_meta("net_pos")
-			if t.global_position.distance_to(target) > 300.0:
-				t.global_position = target
-			else:
-				t.global_position = t.global_position.lerp(target, k)
-			t.rotation = lerp_angle(t.rotation, float(t.get_meta("net_rot")), k)
+			var at: Vector2 = t.get_meta("net_at", t.global_position)
+			var rot: float = t.get_meta("net_at_rot", t.rotation)
+			at = target if at.distance_to(target) > 300.0 else at.lerp(target, k)
+			rot = lerp_angle(rot, float(t.get_meta("net_rot")), k)
+			t.set_meta("net_at", at)
+			t.set_meta("net_at_rot", rot)
+			t.global_position = at
+			t.rotation = rot
 		elif t is Fighter and t.puppet:
 			var tc: Vector2 = t.net.get("tc", t.net.get("c", Vector2.ZERO))
 			var cc: Vector2 = t.net.get("c", tc)
@@ -467,3 +570,11 @@ static func interpolate(w: World, dt: float) -> void:
 			t.blink_t -= dt
 			if t.blink_t < -0.12:
 				t.blink_t = randf_range(1.8, 4.5)
+	# links: their ends go with the toys and Wigglies they're on
+	for l: Dictionary in w.link_view.remote_links:
+		var pa: Variant = _end_at(w, l.ends[0], l.a, k)
+		var pb: Variant = _end_at(w, l.ends[1], l.b, k)
+		if pa != null:
+			l.a = pa
+		if pb != null:
+			l.b = pb

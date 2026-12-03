@@ -7,6 +7,7 @@ const FUSED := ["firework", "paint_bomb", "bubble_bomb", "glue_bomb", "freeze_bo
 const FUSE_TIME := {"firework": 1.0, "paint_bomb": 0.7, "bubble_bomb": 0.7, "glue_bomb": 0.7, "freeze_bomb": 0.7, "boom_barrel": 0.9, "mega_boom": 1.6,
 	"grenade": 2.0, "dynamite": 3.0, "cluster": 1.2, "napalm": 1.0, "acid_bomb": 1.0, "nuke": 4.0, "barrel": 0.8}
 const GLOWS := ["lamp", "firework", "saucer"]
+const MELT_TIME := 1.5   # s: how long a toy splashed with acid (or near a Nuke) takes to melt away
 ## Booms that go off when power reaches them (a wire from a battery, switch, big
 ## button or timer, or a Zappy zap): build battle traps!
 const WIRED_BOOMS := {"c4": true, "dynamite": true, "landmine": true, "barrel": true, "grenade": true, "cluster": true,
@@ -135,6 +136,10 @@ static func step(world: World, t: Toy, dt: float) -> void:
 		t.angular_velocity *= 0.95
 		if t.bubble_t <= 0.0:
 			_unbubble(world, t)
+	if t.extra.has("melting"):
+		_melt(world, t, dt)
+		if not world.things.has(t.uid):
+			return
 	if t.fuse >= 0.0:
 		t.fuse -= dt
 		if t.id == "nuke" and int((t.fuse + dt) * 2.0) != int(t.fuse * 2.0):
@@ -197,9 +202,11 @@ static func step(world: World, t: Toy, dt: float) -> void:
 					t.zap_power = maxf(t.zap_power, 1.5)
 				_hover(world, t, dt)
 		"bell":
-			if t.powered and not bool(t.extra.get("was", false)):
+			# power arriving (a wire, or a Zappy zap) rings it once
+			var live := t.powered or t.zap_power > 0.0
+			if live and not bool(t.extra.get("was", false)):
 				_ding(world, t)
-			t.extra.was = t.powered
+			t.extra.was = live
 		"fan":
 			if on:
 				_blow(world, t, dir, dt)
@@ -246,7 +253,8 @@ static func step(world: World, t: Toy, dt: float) -> void:
 						var along := dir.dot(rb.linear_velocity)
 						rb.linear_velocity += dir * (230.0 - along) * minf(1.0, dt * 8.0)
 		"cannon":
-			if t.powered and t.cooldown <= 0.0:
+			# fires again and again while a wire (or a Zappy zap) powers it
+			if (t.powered or t.zap_power > 0.0) and t.cooldown <= 0.0:
 				_fire_cannon(world, t)
 		"bubbler":
 			if on and t.cooldown <= 0.0:
@@ -556,7 +564,7 @@ static func _go_off(world: World, t: Toy) -> void:
 						f.hurt(dmg)
 				for o in world.toys():
 					if o.global_position.distance_to(p) < r * 0.7:
-						o.extra.melt = 2.0
+						start_melting(world, o, "acid")
 				world.fx_event("acid_splash", {"p": p, "r": r})
 				world.push_away(p, r, power)
 			"nuke":
@@ -640,12 +648,46 @@ static func _go_off(world: World, t: Toy) -> void:
 static func _nuke(world: World, p: Vector2, r: float, power: float, dmg: float) -> void:
 	Combat.blast(world, p, r, power, dmg)
 	for o in world.toys():
-		if o.global_position.distance_to(p) < r * 0.5 and not o.nailed:
-			o.extra.melt = 2.0
+		if o.global_position.distance_to(p) < r * 0.5:
+			start_melting(world, o, "heat")
 	world.fx_event("nuke", {"p": p, "r": r})
 	world.booms += 1
 	Settings.award("nuke")
 	_count_boom()
+
+
+## A toy splashed by an Acid Bomb (or too close to a Nuke) melts away: it
+## fizzes and shrinks for MELT_TIME seconds, then it's gone with a last fizz,
+## like a toy dropped in acid or lava. Not nailed toys, ones someone is
+## holding, parts of a ride (they go with it) or booms (they go off instead).
+static func start_melting(world: World, t: Toy, how: String) -> void:
+	if t.nailed or t.parent_uid != 0 or t.extra.has("held_by") or t.extra.get("gone", false) or t.extra.has("melting"):
+		return
+	if t.id in FUSED or t.def.has("explode") or WIRED_BOOMS.has(t.id):
+		return
+	t.extra.melting = MELT_TIME
+	t.extra.melt_how = how
+	t.extra.melt_from = t.size_scale
+	t.modulate = Color(0.7, 1.25, 0.55) if how == "acid" else Color(1.35, 0.75, 0.45)
+	world.fx_event("fizz" if how == "acid" else "sizzle", {"p": t.global_position})
+
+
+static func _melt(world: World, t: Toy, dt: float) -> void:
+	var left := float(t.extra.melting) - dt
+	t.extra.melting = left
+	var p := t.global_position
+	var how := String(t.extra.get("melt_how", "acid"))
+	if left <= 0.0:
+		world.fx_event("fizz" if how == "acid" else "sizzle", {"p": p, "big": true})
+		world.remove(t.uid, false)
+		return
+	# shrinks as it goes (a few sizes, not a new one every step: each new size
+	# remakes its shape), except a ride, whose wheels are joined on where they are
+	var s := float(t.extra.get("melt_from", 1.0)) * (0.4 + 0.6 * left / MELT_TIME)
+	if t.size_scale - s > 0.08 and not t.def.has("build"):
+		t.set_size(s)
+	if randf() < dt * 6.0:
+		world.fx_event("fizz" if how == "acid" else "sizzle", {"p": p + Vector2(randf_range(-10.0, 10.0), -8.0)})
 
 
 static func boom(world: World, p: Vector2, rad: float, power: float, mega: bool, dmg := -1.0) -> void:

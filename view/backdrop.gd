@@ -158,10 +158,9 @@ func _paint_far() -> void:
 			_painter.draw_rect(Rect2(win.position.x + win.size.x * 0.5 - 6, win.position.y, 12, win.size.y), Color.WHITE)
 			_painter.draw_rect(Rect2(win.position.x, win.position.y + win.size.y * 0.5 - 6, win.size.x, 12), Color.WHITE)
 		"factory":
-			var x := fposmod(px * 0.6, 260.0) - 260.0
-			var i := 0
-			while x < sz.x + 260.0:
-				var hgt := 180.0 + 90.0 * absf(sin(i * 1.3))
+			for b: Vector2 in factory_row(px * 0.6, sz.x):
+				var x := b.x
+				var hgt := b.y
 				_painter.draw_rect(Rect2(x, horizon - hgt, 150, hgt + sz.y), far)
 				_painter.draw_rect(Rect2(x + 100, horizon - hgt - 120, 26, 120), far2)
 				for k in 3:
@@ -169,8 +168,6 @@ func _paint_far() -> void:
 					_painter.draw_circle(Vector2(x + 113, sy), 16 + k * 6, Color(0.8, 0.8, 0.8, 0.25 - k * 0.07))
 				for wy in 3:
 					_painter.draw_rect(Rect2(x + 20, horizon - hgt + 30 + wy * 45, 30, 20), Color(1.0, 0.85, 0.4, 0.5))
-				x += 260.0
-				i += 1
 		"volcano":
 			_peaks(sz, horizon + 20.0, 300.0, px * 0.5, far, false)
 			var glow := Vector2(sz.x * 0.7 + px * 0.5, horizon - 280.0)
@@ -206,11 +203,28 @@ func _wave(sz: Vector2, y: float, amp: float, freq: float, ox: float, col: Color
 	_painter.draw_colored_polygon(pts, col)
 
 
+const FACTORY_GAP := 260.0      # px from one far factory to the next
+
+
+## The far factories across a screen `width` wide, scrolled `ox` px: each one's
+## left edge and height, as Vector2(x, height). Every factory keeps its own
+## height as the camera pans (it's worked out from which factory it is, not
+## from where on the screen it happens to be).
+static func factory_row(ox: float, width: float) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var x := fposmod(ox, FACTORY_GAP) - FACTORY_GAP
+	while x < width + FACTORY_GAP:
+		var i := roundi((x - ox) / FACTORY_GAP)
+		out.append(Vector2(x, 180.0 + 90.0 * absf(sin(i * 1.3))))
+		x += FACTORY_GAP
+	return out
+
+
 func _peaks(sz: Vector2, y: float, hgt: float, ox: float, col: Color, snow: bool) -> void:
 	var w := 320.0
 	var x := fposmod(ox, w) - w
 	while x < sz.x + w:
-		var i := int(floor((x - ox) / w))
+		var i := roundi((x - ox) / w)   # (which peak: rounded, as x - ox is a whole number of peaks give or take a hair)
 		var h2 := hgt * (0.7 + 0.3 * absf(sin(i * 1.7)))
 		var tri := PackedVector2Array([Vector2(x - w * 0.6, y), Vector2(x, y - h2), Vector2(x + w * 0.6, y)])
 		_painter.draw_colored_polygon(tri, col)

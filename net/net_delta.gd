@@ -43,6 +43,9 @@ const V2S := 22      # a small Vector2 (a direction) to 1/100 (2 × 16 bits)
 const POSE := 23     # a 2D ragdoll's parts, already rounded: PackedInt32Array [x, y, angle, half] each (16, 16, 8, 8 bits)
 const I64 := 24      # a whole number, any size (64 bits): a random seed
 const ONCE := 256    # (added to a kind) sent with a new row only: never looked at again
+const KEY := 512     # (added to a kind) what a row is (a toy's kind...): sent with a new row only, like ONCE. If
+                     # it's different, the id belongs to something else now (a save loaded, an undo): the row goes whole
+const MAX_FIELDS := 62       # fields a table can have (more than 16: the mask of changed ones goes as a varint)
 
 const HISTORY := 40          # snapshots each side keeps (2 seconds at 20 a second)
 const MAX_ROWS := 20000      # more rows than this in one table is junk
@@ -522,10 +525,15 @@ static func put_table(o: StreamPeerBuffer, schema: PackedInt32Array, base: Dicti
 			continue
 		var mask := 0
 		for f in nf:
-			if schema[f] & ONCE == 0:
-				var a: Variant = row[f]
-				var b: Variant = orow[f]
-				if typeof(a) != typeof(b) or a != b:
+			var a: Variant = row[f]
+			var b: Variant = orow[f]
+			if typeof(a) != typeof(b) or a != b:
+				if schema[f] & KEY:
+					# what's behind this id changed (a save was loaded over it, or
+					# an undo): the friend must make it again, so all of it goes
+					mask = full
+					break
+				if schema[f] & ONCE == 0:
 					mask |= 1 << f
 		if mask != 0:
 			ids.append(id)
@@ -563,13 +571,16 @@ static func put_table(o: StreamPeerBuffer, schema: PackedInt32Array, base: Dicti
 		prev = id
 
 
+## Which fields of a row follow. A big table's mask goes 7 bits a byte
+## (like an id), so a row where only its first few fields changed (put the
+## busy ones first) takes one byte, and a table can have up to MAX_FIELDS.
 static func _put_mask(o: StreamPeerBuffer, nf: int, mask: int) -> void:
 	if nf <= 8:
 		o.put_u8(mask)
 	elif nf <= 16:
 		o.put_u16(mask)
 	else:
-		o.put_u32(mask)
+		_put_id(o, mask)
 
 
 static func _take_mask(r: Reader, nf: int) -> int:
@@ -577,7 +588,14 @@ static func _take_mask(r: Reader, nf: int) -> int:
 		return r.u8()
 	if nf <= 16:
 		return r.u16()
-	return r.u32()
+	return r.id()
+
+
+## Tables a Sender or Receiver can't pack (too many fields) are a mistake in the game.
+static func _check_tables(t: Array) -> void:
+	for tp: Array in t:
+		if (tp[1] as PackedInt32Array).size() > MAX_FIELDS:
+			push_error("NetDelta: table %s has more than %d fields" % [tp[0], MAX_FIELDS])
 
 
 ## Reads put_table(): `base` with the changes made (a new table; `base`
@@ -641,6 +659,7 @@ class Sender extends RefCounted:
 	var _raw := {}               # name -> {id: last entry}: fields that didn't change aren't rounded again
 
 	func _init(t: Array, m := "snap") -> void:
+		NetDelta._check_tables(t)
 		tables = t
 		msg = m
 
@@ -703,6 +722,7 @@ class Receiver extends RefCounted:
 	var singles := {}            # ...and its single values
 
 	func _init(t: Array) -> void:
+		NetDelta._check_tables(t)
 		tables = t
 
 	## Takes the host's packet `d`. True if it made a new whole snapshot

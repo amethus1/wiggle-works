@@ -4,7 +4,7 @@ extends Node2D
 ## On a network client the host sends the end points instead (remote_links).
 
 var world: Node = null
-var remote_links: Array = []   # [{k, a: Vector2, b: Vector2, on: bool, r: rope length}]
+var remote_links: Array = []   # [{k, a: Vector2, b: Vector2, on: bool, r: rope length, id: the host's number}] (NetCommon._apply_links)
 # Ropes hang as low as their slack lets them, and swing: when a rope goes
 # slack it drops and bounces a little before it settles (a spring on how far
 # it sags). Rope -> [sag now, how fast it's changing].
@@ -30,8 +30,10 @@ func _draw() -> void:
 		var i := 0
 		for l in remote_links:
 			i += 1
-			seen[-i] = true
-			_draw_one(String(l.k), l.a, l.b, bool(l.get("on", false)), tm, float(l.get("r", 0.0)), -i)
+			# (the host's number for the link, so a rope keeps its own sag when others come and go)
+			var key := -int(l.get("id", i))
+			seen[key] = true
+			_draw_one(String(l.k), l.a, l.b, bool(l.get("on", false)), tm, float(l.get("r", 0.0)), key)
 	else:
 		for l in world.links:
 			if l.broken or not l.valid():
